@@ -294,6 +294,12 @@ static void test_osc(void) {
 	start(10, 3);
 	feed("\x1b]133;A\x07$ ls");
 	CHECK(scr_line(&s, 0) & LINE_PROMPT, "OSC 133 marks the prompt line");
+
+	start(10, 3);
+	feed("\x1bPtmux;\x1b\x1b]52;c;aGk=\x07\x1b\\"
+	     "\x1bPtmux;\x1b\x1b[2;3H\x1b\\x");
+	CHECK(nclip == 1 && strcmp(clip, "aGk=") == 0 && text(1)[2] == 'x',
+	      "what a program wraps for tmux takes effect");
 }
 
 static void test_fuzz(void) {
