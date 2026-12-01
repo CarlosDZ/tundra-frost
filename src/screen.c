@@ -161,12 +161,17 @@ static void scroll_up(struct scr *s, int top, int bot, int n, int history) {
 		n = h;
 	if (n <= 0)
 		return;
-	if (history && !s->alt && top == 0 && s->hooks.scrollout)
+	if (history && !s->alt && top == 0 && s->hooks.scrollout) {
 		for (int i = 0; i < n; i++) {
 			uint8_t fl = *line(s, i);
 			int k = fl & LINE_WRAPPED ? s->cols : *len_of(s, i);
 			s->hooks.scrollout(s->ctx, row(s, i), k, fl);
+			if (s->ly[0].n)
+				layers_keep(&s->ly[0], cur(s)->map[i], &s->ly[2],
+				            s->scrolled + (uint32_t)i);
 		}
+		s->scrolled += (uint32_t)n;
+	}
 	rotate(s, top, bot, n, 1);
 	clear_rows(s, bot - n + 1, bot);
 	dirty(s, top, bot);
@@ -496,7 +501,7 @@ int scr_init(struct scr *s, int cols, int rows) {
 	s->block = calloc(1, block_size(cols, rows));
 	s->tabs = calloc((size_t)cols, 1);
 	s->dirty = calloc((size_t)rows, 1);
-	s->ly = calloc(2, sizeof(*s->ly));
+	s->ly = calloc(3, sizeof(*s->ly));
 	if (!s->block || !s->tabs || !s->dirty || !s->ly) {
 		scr_free(s);
 		return -1;
@@ -974,8 +979,10 @@ static void csi(struct scr *s, const struct vt_seq *q) {
 			fill(s, s->y, 0, s->x + 1);
 		} else if (p0 == 2) {
 			clear_rows(s, 0, s->rows - 1);
-		} else if (p0 == 3 && s->hooks.clear_history) {
-			s->hooks.clear_history(s->ctx);
+		} else if (p0 == 3) {
+			if (s->hooks.clear_history)
+				s->hooks.clear_history(s->ctx);
+			layers_reset(&s->ly[2]);
 		}
 		break;
 	case 'K':
@@ -1482,6 +1489,7 @@ int scr_resize(struct scr *s, int cols, int rows, struct hist *h) {
 		return 0;
 	layers_reset(&s->ly[0]);
 	layers_reset(&s->ly[1]);
+	layers_reset(&s->ly[2]);
 	struct reflow f = {0};
 	void *block = calloc(1, block_size(cols, rows));
 	struct cell *cells[2] = {NULL, NULL};

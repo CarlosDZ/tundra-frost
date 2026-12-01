@@ -25,6 +25,7 @@ struct layer {
 	uint16_t id, row, col, first, n;
 	uint8_t above;
 	int32_t top, bottom;
+	uint32_t line;
 };
 
 struct layers {
@@ -34,10 +35,13 @@ struct layers {
 	char text[LAYER_POOL];
 };
 
+#define SHM_SHAPES (2 * SHAPE_MAX)
+#define SHM_POOL (2 * LAYER_POOL)
+
 struct shm_layers {
 	uint16_t n, pool;
-	struct shape s[SHAPE_MAX];
-	char text[LAYER_POOL];
+	struct shape s[SHM_SHAPES];
+	char text[SHM_POOL];
 };
 
 typedef void (*layer_gone)(void *ctx, const struct layer *l);
@@ -49,5 +53,9 @@ void layers_erase(struct layers *ly, uint16_t row, int x0, int x1,
                   layer_gone cb, void *ctx);
 void layers_place(const struct layers *ly, const uint16_t *map, int rows,
                   int shift, struct shm_layers *out);
+void layers_keep(struct layers *from, uint16_t row, struct layers *to,
+                 uint32_t line);
+void layers_place_old(const struct layers *old, uint32_t top, int shown,
+                      struct shm_layers *out);
 
 #endif

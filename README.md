@@ -84,10 +84,11 @@ frost line changes the size of a window while it is open.
 ## Layers
 
 A program draws shapes with the theme's colours in layers below or above the
-text. Each layer is anchored at the cell of the cursor when it arrives, moves
-with that line, and goes when that cell is erased (`clear`, or the `ESC[J` a
-shell redraws its line with), when it scrolls off the screen, on a resize or
-on a reset. Programs detect it by `TERM=frost`; other terminals ignore it.
+text. Each layer is anchored at the cell of the cursor when it arrives and
+moves with that line, into the history too. It goes when that cell is erased
+(`clear`, or the `ESC[J` a shell redraws its line with), when the history is
+cleared, on a resize or on a reset. Programs detect it by `TERM=frost`; other
+terminals ignore it.
 
 ```
 ESC _ frost layer 1 below; rect 0 0.5 20 6 radius 0.5 fill surface line border 1; rect 0.5 2 19 1 radius 0.25 fill color4 ESC \
@@ -105,8 +106,9 @@ Positions and sizes are in cells from the anchor, with decimals; `radius` is
 in cell widths and `size` in cell heights. A colour is `#rrggbb`, `#rrggbbaa`,
 `color0` to `color15`, or `background`, `surface`, `text`, `dim`, `border`,
 `focus`, `accent`, `alert`, `warn` and `ok`, with `frost.` keys first. The same
-number replaces a layer. Each screen holds up to 16 layers and 128 shapes; a
-command that would pass them, or has anything wrong, is ignored whole.
+number replaces a layer. Each screen holds up to 16 layers and 128 shapes, and
+the history as many, dropping its oldest; a command that would pass them, or has
+anything wrong, is ignored whole.
 
 ## Terminal type and ssh
 

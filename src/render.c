@@ -408,7 +408,7 @@ static void layer_text(struct render *r, struct tdraw_canvas *c,
 static void paint_layers(struct render *r, struct tdraw_canvas *c,
                          const struct view *v, int y, int above) {
 	const struct shm_layers *ly = v->layers;
-	if (!ly || !ly->n || ly->n > SHAPE_MAX || ly->pool > LAYER_POOL)
+	if (!ly || !ly->n || ly->n > SHM_SHAPES || ly->pool > SHM_POOL)
 		return;
 	int py = r->oy + y * r->ch, clipped = 0;
 	for (int i = 0; i < ly->n; i++) {

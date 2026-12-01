@@ -377,7 +377,11 @@ static void test_layers(void) {
 	    "\x1b[3;5H\x1b_frost layer 1 below; rect 0 0 4 2\x1b\\\x1b[3;1H\x1b[K");
 	CHECK(layers_now() == 0, "and so does erasing its line");
 	feed("\x1b[1;1H\x1b_frost layer 1 below; rect 0 0 4 2\x1b\\\x1b[4;1H\n");
-	CHECK(layers_now() == 0, "a layer that scrolls off the screen goes");
+	CHECK(layers_now() == 0 && s.ly[2].n == 1 &&
+	          s.ly[2].l[0].line == s.scrolled - 1,
+	      "a layer that scrolls off the screen goes to the history, numbered");
+	feed("\x1b[3J");
+	CHECK(s.ly[2].n == 0, "and clearing the history takes it away");
 	feed("\x1b[2;1H\x1b_frost layer 1 below; rect 0 0 4 2\x1b\\\x1b[4;1H\n");
 	CHECK(layers_now() == 1 && s.ly[0].l[0].row == s.grid[0].map[0],
 	      "one that scrolls inside the screen moves with its line");

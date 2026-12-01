@@ -139,6 +139,7 @@ struct scr {
 	void *ctx;
 	void *block;
 	struct layers *ly;
+	uint32_t scrolled;
 	struct vt vt;
 };
 

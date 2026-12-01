@@ -395,3 +395,80 @@ void layers_place(const struct layers *ly, const uint16_t *map, int rows,
 	out->pool = (uint16_t)ly->pool;
 	memcpy(out->text, ly->text, (size_t)ly->pool);
 }
+
+static void ly_pool_span(const struct layers *ly, const struct layer *l,
+                         int *off, int *len) {
+	*off = ly->pool, *len = 0;
+	for (int k = l->first; k < l->first + l->n; k++) {
+		const struct shape *s = &ly->s[k];
+		uint16_t offs[3] = {s->fill, s->line, s->text};
+		uint16_t lens[3] = {s->fill_len, s->line_len, s->text_len};
+		for (int j = 0; j < 3; j++)
+			if (lens[j]) {
+				*off = offs[j] < *off ? offs[j] : *off;
+				*len += lens[j];
+			}
+	}
+}
+
+void layers_keep(struct layers *from, uint16_t row, struct layers *to,
+                 uint32_t line) {
+	for (int i = 0; i < from->n;) {
+		const struct layer *l = &from->l[i];
+		if (l->row != row) {
+			i++;
+			continue;
+		}
+		int off, len;
+		ly_pool_span(from, l, &off, &len);
+		while (to->n && (to->n == LAYER_MAX || to->nshape + l->n > SHAPE_MAX ||
+		                 to->pool + len > LAYER_POOL))
+			ly_drop(to, 0, NULL, NULL);
+		if (to->nshape + l->n <= SHAPE_MAX && to->pool + len <= LAYER_POOL) {
+			struct layer *d = &to->l[to->n++];
+			*d = *l;
+			d->line = line;
+			d->first = (uint16_t)to->nshape;
+			for (int k = l->first; k < l->first + l->n; k++) {
+				struct shape *s = &to->s[to->nshape++];
+				*s = from->s[k];
+				if (s->fill_len)
+					s->fill = (uint16_t)(s->fill - off + to->pool);
+				if (s->line_len)
+					s->line = (uint16_t)(s->line - off + to->pool);
+				if (s->text_len)
+					s->text = (uint16_t)(s->text - off + to->pool);
+			}
+			memcpy(to->text + to->pool, from->text + off, (size_t)len);
+			to->pool += len;
+		}
+		ly_drop(from, i, NULL, NULL);
+	}
+}
+
+void layers_place_old(const struct layers *old, uint32_t top, int shown,
+                      struct shm_layers *out) {
+	int n = out->n, base = out->pool;
+	if (base + old->pool > SHM_POOL)
+		return;
+	for (int i = 0; i < old->n; i++) {
+		const struct layer *l = &old->l[i];
+		if (l->line < top || l->line - top >= (uint32_t)shown)
+			continue;
+		for (int k = l->first; k < l->first + l->n && n < SHM_SHAPES; k++) {
+			struct shape *d = &out->s[n++];
+			*d = old->s[k];
+			d->x += l->col * LAYER_UNIT;
+			d->y += (int32_t)(l->line - top) * LAYER_UNIT;
+			if (d->fill_len)
+				d->fill = (uint16_t)(d->fill + base);
+			if (d->line_len)
+				d->line = (uint16_t)(d->line + base);
+			if (d->text_len)
+				d->text = (uint16_t)(d->text + base);
+		}
+	}
+	out->n = (uint16_t)n;
+	memcpy(out->text + base, old->text, (size_t)old->pool);
+	out->pool = (uint16_t)(base + old->pool);
+}

@@ -128,11 +128,43 @@ static void test_place(void) {
 	apc("frost clear", 0, 0);
 }
 
+static void test_history(void) {
+	static struct layers old;
+	struct shm_layers out;
+	uint16_t map[4] = {0, 1, 2, 3};
+	apc("frost layer 1 below; rect 0 0 2 1 fill surface", 0, 2);
+	apc("frost layer 2 below; text 0 0 hi color dim", 1, 0);
+	layers_keep(&ly, 0, &old, 40);
+	CHECK(ly.n == 1 && old.n == 1 && old.l[0].line == 40 &&
+	          !memcmp(old.text + old.s[0].fill, "surface", 7) &&
+	          pooled(ly.s[0].text, ly.s[0].text_len, "hi"),
+	      "a layer whose row scrolls out goes to the history with its text");
+	layers_place(&ly, map, 4, 2, &out);
+	layers_place_old(&old, 39, 2, &out);
+	CHECK(out.n == 2 && out.s[1].y == 1 * 64 && out.s[1].x == 2 * 64 &&
+	          !memcmp(out.text + out.s[1].fill, "surface", 7) &&
+	          !memcmp(out.text + out.s[0].text, "hi", 2),
+	      "placed on the view row of its line, after the screen's layers");
+	layers_place(&ly, map, 4, 2, &out);
+	layers_place_old(&old, 41, 2, &out);
+	CHECK(out.n == 1, "a line not in the view shows no layer");
+	char cmd[64];
+	for (int i = 0; i < LAYER_MAX; i++) {
+		snprintf(cmd, sizeof(cmd), "frost layer %d below; rect 0 0 1 1", i + 3);
+		apc(cmd, 3, 0);
+		layers_keep(&ly, 3, &old, 50 + (uint32_t)i);
+	}
+	CHECK(old.n == LAYER_MAX && old.l[0].line == 50,
+	      "a full history drops its oldest layer");
+	apc("frost clear", 0, 0);
+}
+
 int main(void) {
 	test_shapes();
 	test_wrong();
 	test_change();
 	test_limits();
 	test_place();
+	test_history();
 	return test_summary();
 }
