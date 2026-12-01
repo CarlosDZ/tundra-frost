@@ -77,6 +77,33 @@ block elements itself, from U+2580 to U+259F but the shades, so that they fill
 the cell exactly with any font. `size N` in the frost line changes the size of a
 window while it is open.
 
+## Layers
+
+A program draws shapes with the theme's colours in layers below or above the
+text. Each layer is anchored at the cell of the cursor when it arrives, moves
+with that line, and goes when that cell is erased (`clear`, or the `ESC[J` a
+shell redraws its line with), when it scrolls off the screen, on a resize or
+on a reset. Programs detect it by `TERM=frost`; other terminals ignore it.
+
+```
+ESC _ frost layer 1 below; rect 0 0.5 20 6 radius 0.5 fill surface line border 1; rect 0.5 2 19 1 radius 0.25 fill color4 ESC \
+ESC _ frost layer 2 above; text 19.5 6.3 3%2F12 size 0.6 color dim align right valign top ESC \
+ESC _ frost delete 1 ESC \
+ESC _ frost clear ESC \
+```
+
+| Shape | Arguments | Options |
+|-------|-----------|---------|
+| `rect` | x, y, width, height | `radius R`, `fill COLOUR`, `line COLOUR PIXELS` |
+| `text` | x, y, text with `%XX` for spaces, `;` and `%` | `size S`, `color COLOUR`, `align left\|center\|right`, `valign top\|middle\|bottom` |
+
+Positions and sizes are in cells from the anchor, with decimals; `radius` is
+in cell widths and `size` in cell heights. A colour is `#rrggbb`, `#rrggbbaa`,
+`color0` to `color15`, or `background`, `surface`, `text`, `dim`, `border`,
+`focus`, `accent`, `alert`, `warn` and `ok`, with `frost.` keys first. The same
+number replaces a layer. Each screen holds up to 16 layers and 128 shapes; a
+command that would pass them, or has anything wrong, is ignored whole.
+
 ## Terminal type and ssh
 
 frost says `TERM=frost`, with its terminfo in `/usr/share/terminfo`. Over ssh,

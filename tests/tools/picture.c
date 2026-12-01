@@ -1,4 +1,5 @@
 #include "history.c"
+#include "layers.c"
 #include "line.c"
 #include "render.c"
 #include "screen.c"
@@ -118,6 +119,8 @@ static int paint(const char *in, int cols, int rows, const char *out) {
 	scr_feed(&s, data, len);
 	free(data);
 	struct grid *g = &s.grid[s.alt];
+	static struct shm_layers placed;
+	layers_place(&s.ly[s.alt], g->map, s.rows, 0, &placed);
 	struct view v = {s.cols,
 	                 s.rows,
 	                 g->cells,
@@ -135,7 +138,8 @@ static int paint(const char *in, int cols, int rows, const char *out) {
 	                 0,
 	                 0,
 	                 0,
-	                 0};
+	                 0,
+	                 &placed};
 
 	int w = cols * r.cw, h = rows * r.ch, c_, r_;
 	uint32_t *px = calloc((size_t)w * (size_t)h, 4);
@@ -204,8 +208,8 @@ static int line_sample(const char *out) {
 	render_fit(&r, w, ROWS * r.ch, &c_, &r_);
 	struct grid *g = &s.grid[0];
 	struct view v = {
-	    s.cols, s.rows, g->cells,  g->map,        s.x,  s.y, 0, 1, CURSOR_BAR,
-	    0,      0,      s.palette, s.palette_set, NULL, 0,   0, 0, 0};
+	    s.cols, s.rows,    g->cells,      g->map, s.x, s.y, 0, 1, CURSOR_BAR, 0,
+	    0,      s.palette, s.palette_set, NULL,   0,   0,   0, 0, NULL};
 	tdraw_fill(cv, 0, 0, w, ROWS * r.ch,
 	           render_color(&r, &v, COLOR_DEFAULT, 0));
 	for (int y = 0; y < ROWS; y++)
@@ -220,7 +224,7 @@ static int line_sample(const char *out) {
 		struct view lv = {COLS, 1,    row,     &map,       cx < 0 ? 0 : cx,
 		                  0,    0,    cx >= 0, CURSOR_BAR, 0,
 		                  0,    NULL, NULL,    NULL,       0,
-		                  0,    0,    0};
+		                  0,    0,    0,       NULL};
 		r.oy = (ROWS + i) * r.ch;
 		render_row(&r, cv, &lv, 0);
 		render_cursor(&r, cv, &lv, 1, 1);

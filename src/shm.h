@@ -7,7 +7,7 @@
 #include "screen.h"
 
 #define SHM_MAGIC 0x74736F66u
-#define SHM_VERSION 5
+#define SHM_VERSION 6
 
 struct shm_head {
 	uint32_t magic, version;
@@ -27,7 +27,7 @@ struct shm_head {
 #define SHM_HEAD_SIZE ((sizeof(struct shm_head) + 63) & ~(size_t)63)
 
 struct shm_layout {
-	size_t cells, map, lines, dirty, size;
+	size_t cells, map, lines, dirty, layers, size;
 };
 
 static inline struct shm_layout shm_layout(int cols, int rows) {
@@ -36,7 +36,8 @@ static inline struct shm_layout shm_layout(int cols, int rows) {
 	l.map = l.cells + (size_t)cols * (size_t)rows * sizeof(struct cell);
 	l.lines = l.map + (size_t)rows * sizeof(uint16_t);
 	l.dirty = l.lines + (size_t)rows;
-	l.size = l.dirty + (size_t)rows;
+	l.layers = (l.dirty + (size_t)rows + 7) & ~(size_t)7;
+	l.size = l.layers + sizeof(struct shm_layers);
 	return l;
 }
 

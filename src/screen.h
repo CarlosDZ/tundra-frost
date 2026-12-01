@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "layers.h"
 #include "vt.h"
 
 #define COLOR_DEFAULT 0u
@@ -137,6 +138,7 @@ struct scr {
 	struct scr_hooks hooks;
 	void *ctx;
 	void *block;
+	struct layers *ly;
 	struct vt vt;
 };
 

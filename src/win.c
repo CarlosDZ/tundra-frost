@@ -227,7 +227,8 @@ static int view_of(const struct pane *t, struct view *v) {
 	                   0,
 	                   0,
 	                   0,
-	                   0};
+	                   0,
+	                   (const struct shm_layers *)(t->map + l.layers)};
 	if (h->cursor_shape == CURSOR_DEFAULT)
 		v->cursor_blink = w.cfg.blink;
 	if (t == &T && w.sel_on)
@@ -303,7 +304,7 @@ static void paint_line(struct buffer *b) {
 	struct view lv = {w.cols, 1,    row,     &map,       cx < 0 ? 0 : cx,
 	                  0,      0,    cx >= 0, CURSOR_BAR, 0,
 	                  0,      NULL, NULL,    NULL,       0,
-	                  0,      0,    0};
+	                  0,      0,    0,       NULL};
 	int oy = w.r.oy;
 	w.r.oy += (w.rows - 1) * w.r.ch;
 	render_row(&w.r, b->cv, &lv, 0);
@@ -318,7 +319,7 @@ static void paint_cells(struct buffer *b, int x, int y, const struct cell *c,
                         int n) {
 	uint16_t map = 0;
 	struct view v = {n, 1, c,    &map, 0,    0, 0, 0, CURSOR_BAR,
-	                 0, 0, NULL, NULL, NULL, 0, 0, 0, 0};
+	                 0, 0, NULL, NULL, NULL, 0, 0, 0, 0, NULL};
 	int ox = w.r.ox, oy = w.r.oy;
 	w.r.ox += x * w.r.cw, w.r.oy += y * w.r.ch;
 	render_row(&w.r, b->cv, &v, 0);

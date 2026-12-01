@@ -1,4 +1,5 @@
 #include "history.c"
+#include "layers.c"
 #include "screen.c"
 #include "vt.c"
 #include "width.c"

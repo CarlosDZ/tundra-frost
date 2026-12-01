@@ -211,6 +211,8 @@ static void publish(int all) {
 			dirty[y] = 1;
 			s->dirty[y] = 0;
 		}
+	layers_place(&s->ly[s->alt], g->map, s->rows, shown,
+	             (struct shm_layers *)(t.cur.base + l.layers));
 	h->x = (uint16_t)s->x, h->y = (uint16_t)(s->y + shown);
 	h->alt = (uint8_t)s->alt, h->pending = (uint8_t)s->pending;
 	h->cursor_visible = (uint8_t)(s->cursor_visible && s->y + shown < s->rows);

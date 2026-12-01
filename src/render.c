@@ -16,6 +16,13 @@ static const uint32_t base16[16] = {
 #define DEFAULT_TEXT 0xccd2d6
 #define DEFAULT_BORDER 0x3e494f
 
+static const char *const named_keys[NAMED_COLORS] = {
+    "background", "surface", "text",  "dim",  "border",
+    "focus",      "accent",  "alert", "warn", "ok"};
+static const uint32_t named_fallback[NAMED_COLORS] = {
+    DEFAULT_BG, 0x1f2529, DEFAULT_TEXT, 0x889196, DEFAULT_BORDER,
+    0x74acfe,   0x66dc5c, 0xff1712,     0xd2a408, 0x65c55b};
+
 static uint32_t opaque(uint32_t rgb) { return 0xFF000000u | (rgb & 0xFFFFFF); }
 
 static uint32_t theme_pick(const struct tdraw_theme *t, const char *own,
@@ -47,6 +54,11 @@ void render_theme(struct render *r, const struct tdraw_theme *t) {
 	    theme_pick(t, "frost.background", "background", DEFAULT_BG);
 	r->theme[PAL_CURSOR] = theme_pick(t, "frost.cursor", "text", DEFAULT_TEXT);
 	r->selection = theme_pick(t, "frost.selection", "border", DEFAULT_BORDER);
+	for (int i = 0; i < NAMED_COLORS; i++) {
+		char own[32];
+		snprintf(own, sizeof(own), "frost.%s", named_keys[i]);
+		r->named[i] = theme_pick(t, own, named_keys[i], named_fallback[i]);
+	}
 }
 
 int render_init(struct render *r, int size) {
@@ -81,6 +93,8 @@ int render_init(struct render *r, int size) {
 void render_free(struct render *r) {
 	tdraw_font_free(r->font);
 	tdraw_font_free(r->bold);
+	for (int i = 0; i < SMALL_FONTS; i++)
+		tdraw_font_free(r->small[i].f);
 	memset(r, 0, sizeof(*r));
 }
 
@@ -277,6 +291,141 @@ static uint32_t back(const struct render *r, const struct view *v,
 	return bg;
 }
 
+static int ly_digit(int c) {
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	return -1;
+}
+
+static uint32_t layer_color(const struct render *r, const char *p, size_t n) {
+	if (n == 7 || n == 9) {
+		uint32_t v = 0;
+		int ok = p[0] == '#';
+		for (size_t i = 1; ok && i < n; i++) {
+			int d = ly_digit(p[i]);
+			ok = d >= 0;
+			v = v << 4 | (uint32_t)(d < 0 ? 0 : d);
+		}
+		if (ok)
+			return n == 7 ? opaque(v) : (v & 0xFF) << 24 | v >> 8;
+	}
+	if (n > 5 && n <= 7 && !memcmp(p, "color", 5)) {
+		int i = 0;
+		for (size_t k = 5; k < n && i >= 0; k++)
+			i = p[k] >= '0' && p[k] <= '9' ? i * 10 + (p[k] - '0') : -1;
+		if (i >= 0 && i < 16)
+			return r->theme[i];
+	}
+	for (int i = 0; i < NAMED_COLORS; i++)
+		if (strlen(named_keys[i]) == n && !memcmp(named_keys[i], p, n))
+			return r->named[i];
+	return r->theme[PAL_FG];
+}
+
+static struct tdraw_font *small_font(struct render *r, int px) {
+	if (px < 6)
+		px = 6;
+	if (px > TDRAW_FONT_SIZE_MAX)
+		px = TDRAW_FONT_SIZE_MAX;
+	for (int i = 0; i < SMALL_FONTS; i++)
+		if (r->small[i].f && r->small[i].px == px)
+			return r->small[i].f;
+	const char *err;
+	struct tdraw_font *f = tdraw_font_open("ui", px, &err);
+	if (!f)
+		return NULL;
+	tdraw_font_free(r->small[SMALL_FONTS - 1].f);
+	memmove(&r->small[1], &r->small[0],
+	        (SMALL_FONTS - 1) * sizeof(r->small[0]));
+	r->small[0].px = px, r->small[0].f = f;
+	return f;
+}
+
+static int to_px(int32_t v, int unit) {
+	int64_t p = (int64_t)v * unit;
+	return (int)(p >= 0 ? (p + LAYER_UNIT / 2) / LAYER_UNIT
+	                    : -((-p + LAYER_UNIT / 2) / LAYER_UNIT));
+}
+
+static int in_pool(const struct shm_layers *ly, uint16_t off, uint16_t len) {
+	return (size_t)off + len <= ly->pool;
+}
+
+static void layer_rect(struct render *r, struct tdraw_canvas *c,
+                       const struct shm_layers *ly, const struct shape *s,
+                       int py) {
+	int x0 = r->ox + to_px(s->x, r->cw), y0 = r->oy + to_px(s->y, r->ch);
+	int x1 = r->ox + to_px(s->x + s->w, r->cw);
+	int y1 = r->oy + to_px(s->y + s->h, r->ch);
+	float rad = (float)to_px(s->radius, r->cw);
+	if (y1 <= py || y0 >= py + r->ch || x1 <= x0 || y1 <= y0)
+		return;
+	if (s->fill_len && in_pool(ly, s->fill, s->fill_len)) {
+		struct tdraw_pen p = {layer_color(r, ly->text + s->fill, s->fill_len),
+		                      0, 1};
+		tdraw_rect(c, (float)x0, (float)y0, (float)(x1 - x0), (float)(y1 - y0),
+		           rad, &p);
+	}
+	if (s->line_len && in_pool(ly, s->line, s->line_len)) {
+		float lw = (float)s->line_px, half = lw / 2.0f;
+		struct tdraw_pen p = {layer_color(r, ly->text + s->line, s->line_len),
+		                      lw, 1};
+		tdraw_rect(c, (float)x0 + half, (float)y0 + half, (float)(x1 - x0) - lw,
+		           (float)(y1 - y0) - lw, rad > half ? rad - half : 0.0f, &p);
+	}
+}
+
+static void layer_text(struct render *r, struct tdraw_canvas *c,
+                       const struct shm_layers *ly, const struct shape *s,
+                       int py) {
+	if (!s->text_len || !in_pool(ly, s->text, s->text_len) ||
+	    !in_pool(ly, s->fill, s->fill_len))
+		return;
+	struct tdraw_font *f = small_font(r, to_px(s->size, r->ch));
+	if (!f)
+		return;
+	struct tdraw_font_metrics m;
+	tdraw_font_metrics(f, &m);
+	const char *t = ly->text + s->text;
+	int w = tdraw_text_width(f, t, s->text_len);
+	int x = r->ox + to_px(s->x, r->cw), y = r->oy + to_px(s->y, r->ch);
+	x -= s->align == ALIGN_CENTER ? w / 2 : s->align == ALIGN_END ? w : 0;
+	y -= s->valign == ALIGN_CENTER ? m.height / 2
+	     : s->valign == ALIGN_END  ? m.height
+	                               : 0;
+	if (y + m.height <= py || y >= py + r->ch)
+		return;
+	tdraw_text(c, f, x, y, t, s->text_len,
+	           layer_color(r, ly->text + s->fill, s->fill_len));
+}
+
+static void paint_layers(struct render *r, struct tdraw_canvas *c,
+                         const struct view *v, int y, int above) {
+	const struct shm_layers *ly = v->layers;
+	if (!ly || !ly->n || ly->n > SHAPE_MAX || ly->pool > LAYER_POOL)
+		return;
+	int py = r->oy + y * r->ch, clipped = 0;
+	for (int i = 0; i < ly->n; i++) {
+		const struct shape *s = &ly->s[i];
+		if (s->above != above)
+			continue;
+		if (!clipped) {
+			tdraw_clip(c, r->ox, py, shown_cols(r, v) * r->cw, r->ch);
+			clipped = 1;
+		}
+		if (s->kind == SHAPE_RECT)
+			layer_rect(r, c, ly, s, py);
+		else if (s->kind == SHAPE_TEXT)
+			layer_text(r, c, ly, s, py);
+	}
+	if (clipped)
+		tdraw_unclip(c);
+}
+
 void render_row(struct render *r, struct tdraw_canvas *c, const struct view *v,
                 int y) {
 	const struct cell *row = v->cells + (size_t)v->map[y] * v->cols;
@@ -295,6 +444,7 @@ void render_row(struct render *r, struct tdraw_canvas *c, const struct view *v,
 		tdraw_fill(c, r->ox + x * r->cw, py, (k - x) * r->cw, r->ch, bg);
 		x = k;
 	}
+	paint_layers(r, c, v, y, 0);
 
 	char buf[1024];
 	for (int x = 0; x < cols;) {
@@ -343,6 +493,7 @@ void render_row(struct render *r, struct tdraw_canvas *c, const struct view *v,
 		colors(r, v, cl, &fg, &bg);
 		decorate(r, c, &u, r->ox + x * r->cw, py, fg, v);
 	}
+	paint_layers(r, c, v, y, 1);
 }
 
 void render_cursor(struct render *r, struct tdraw_canvas *c,

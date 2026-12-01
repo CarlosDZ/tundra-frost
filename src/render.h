@@ -20,7 +20,11 @@ struct view {
 	const uint8_t *lines;
 	int sel_from, sel_to;
 	int link_from, link_to;
+	const struct shm_layers *layers;
 };
+
+#define NAMED_COLORS 10
+#define SMALL_FONTS 4
 
 struct render {
 	struct tdraw_font *font, *bold;
@@ -31,6 +35,11 @@ struct render {
 	int cursor;
 	uint32_t theme[PAL_SLOTS];
 	uint32_t selection;
+	uint32_t named[NAMED_COLORS];
+	struct {
+		int px;
+		struct tdraw_font *f;
+	} small[SMALL_FONTS];
 };
 
 int render_init(struct render *r, int size);

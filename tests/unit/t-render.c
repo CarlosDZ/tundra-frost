@@ -1,4 +1,5 @@
 #include "history.c"
+#include "layers.c"
 #include "render.c"
 #include "screen.c"
 #include "test.h"
@@ -27,6 +28,7 @@ static struct tdraw_canvas *cv;
 static struct render r;
 static struct scr s;
 static struct view v;
+static struct shm_layers placed;
 
 static void write_file(const char *name, const char *text) {
 	char p[512];
@@ -64,6 +66,7 @@ static void start(const char *seq) {
 	scr_init(&s, 4, 2);
 	scr_feed(&s, (const uint8_t *)seq, strlen(seq));
 	struct grid *g = &s.grid[s.alt];
+	layers_place(&s.ly[s.alt], g->map, s.rows, 0, &placed);
 	v = (struct view){s.cols,
 	                  s.rows,
 	                  g->cells,
@@ -81,7 +84,8 @@ static void start(const char *seq) {
 	                  0,
 	                  0,
 	                  0,
-	                  0};
+	                  0,
+	                  &placed};
 	memset(px, 0, sizeof(px));
 }
 
@@ -162,6 +166,26 @@ static void test_cells(void) {
 	          pix(3, 0, 4, 0) == BLACK && pix(3, 0, 7, 15) == WHITE &&
 	          pix(3, 0, 0, 8) == BLACK,
 	      "and quadrants their quarters");
+
+	start("\x1b_frost layer 1 below; rect 1 0 2 1 fill color4\x1b\\");
+	render_row(&r, cv, &v, 0);
+	CHECK(pix(0, 0, 4, 8) == BLACK && pix(1, 0, 0, 0) == BLUE &&
+	          pix(2, 0, 7, 15) == BLUE && pix(3, 0, 0, 0) == BLACK,
+	      "a layer below fills where it says, in cells");
+	start("\x1b_frost layer 1 below; rect 0 0 4 1 fill color4\x1b\\A");
+	render_row(&r, cv, &v, 0);
+	CHECK(pix(0, 0, 1, 5) == WHITE && pix(0, 0, 0, 0) == BLUE,
+	      "the text is painted over a layer below");
+	start("\x1b_frost layer 1 above; rect 0 0 1 1 fill color1\x1b\\A");
+	render_row(&r, cv, &v, 0);
+	CHECK(pix(0, 0, 1, 5) == RED, "a layer above covers the text");
+	start("\x1b_frost layer 1 below; rect 0 0 2 2 radius 0.5 fill "
+	      "#ffffff80\x1b\\");
+	render_row(&r, cv, &v, 0);
+	render_row(&r, cv, &v, 1);
+	CHECK(pix(0, 0, 0, 0) == BLACK && pix(0, 0, 4, 8) == 0xff808080u &&
+	          pix(1, 1, 7, 15) == BLACK && pix(1, 1, 3, 8) == 0xff808080u,
+	      "with round corners and alpha, over two rows");
 
 	start("\x1b[4:2m ");
 	render_row(&r, cv, &v, 0);

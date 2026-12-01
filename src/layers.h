@@ -1,0 +1,53 @@
+#ifndef FROST_LAYERS_H
+#define FROST_LAYERS_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define LAYER_MAX 16
+#define SHAPE_MAX 128
+#define LAYER_POOL 4096
+#define LAYER_UNIT 64
+#define LAYER_SPAN (1024 * LAYER_UNIT)
+#define LAYER_TEXT_MAX 256
+
+enum { SHAPE_RECT, SHAPE_TEXT };
+enum { ALIGN_START, ALIGN_CENTER, ALIGN_END };
+
+struct shape {
+	int32_t x, y, w, h, radius, size;
+	uint16_t fill, fill_len, line, line_len, text, text_len;
+	uint8_t kind, above, align, valign;
+	uint16_t line_px;
+};
+
+struct layer {
+	uint16_t id, row, col, first, n;
+	uint8_t above;
+	int32_t top, bottom;
+};
+
+struct layers {
+	int n, nshape, pool;
+	struct layer l[LAYER_MAX];
+	struct shape s[SHAPE_MAX];
+	char text[LAYER_POOL];
+};
+
+struct shm_layers {
+	uint16_t n, pool;
+	struct shape s[SHAPE_MAX];
+	char text[LAYER_POOL];
+};
+
+typedef void (*layer_gone)(void *ctx, const struct layer *l);
+
+void layers_reset(struct layers *ly);
+int layers_apc(struct layers *ly, const char *s, size_t n, uint16_t row,
+               uint16_t col, layer_gone cb, void *ctx);
+void layers_erase(struct layers *ly, uint16_t row, int x0, int x1,
+                  layer_gone cb, void *ctx);
+void layers_place(const struct layers *ly, const uint16_t *map, int rows,
+                  int shift, struct shm_layers *out);
+
+#endif

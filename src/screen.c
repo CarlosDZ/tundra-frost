@@ -53,6 +53,22 @@ static void dirty(struct scr *s, int y0, int y1) {
 		s->dirty[y] = 1;
 }
 
+static void layer_damage(void *ctx, const struct layer *l) {
+	struct scr *s = ctx;
+	const uint16_t *map = cur(s)->map;
+	for (int y = 0; y < s->rows; y++)
+		if (map[y] == l->row) {
+			int a = y + l->top, b = y + l->bottom;
+			if (a < 0)
+				a = 0;
+			if (b >= s->rows)
+				b = s->rows - 1;
+			if (a <= b)
+				dirty(s, a, b);
+			return;
+		}
+}
+
 static void reply(struct scr *s, const char *fmt, ...) {
 	va_list ap;
 	va_start(ap, fmt);
@@ -105,6 +121,8 @@ static void fill(struct scr *s, int y, int x0, int x1) {
 		touch(s, y, x1);
 	}
 	s->dirty[y] = 1;
+	if (s->ly[s->alt].n)
+		layers_erase(&s->ly[s->alt], cur(s)->map[y], x0, x1, layer_damage, s);
 }
 
 static void seal(struct scr *s) {
@@ -478,7 +496,8 @@ int scr_init(struct scr *s, int cols, int rows) {
 	s->block = calloc(1, block_size(cols, rows));
 	s->tabs = calloc((size_t)cols, 1);
 	s->dirty = calloc((size_t)rows, 1);
-	if (!s->block || !s->tabs || !s->dirty) {
+	s->ly = calloc(2, sizeof(*s->ly));
+	if (!s->block || !s->tabs || !s->dirty || !s->ly) {
 		scr_free(s);
 		return -1;
 	}
@@ -505,6 +524,7 @@ void scr_free(struct scr *s) {
 	free(s->block);
 	free(s->tabs);
 	free(s->dirty);
+	free(s->ly);
 	for (int i = 0; i < s->nlinks; i++)
 		free(s->links[i]);
 	memset(s, 0, sizeof(*s));
@@ -1460,6 +1480,8 @@ int scr_resize(struct scr *s, int cols, int rows, struct hist *h) {
 		return -1;
 	if (cols == s->cols && rows == s->rows)
 		return 0;
+	layers_reset(&s->ly[0]);
+	layers_reset(&s->ly[1]);
 	struct reflow f = {0};
 	void *block = calloc(1, block_size(cols, rows));
 	struct cell *cells[2] = {NULL, NULL};
@@ -1666,6 +1688,8 @@ static void dispatch(void *ctx, const struct vt_event *ev) {
 		dcs(s, ev->seq, ev->str, ev->len);
 		break;
 	case VT_APC:
+		layers_apc(&s->ly[s->alt], (const char *)ev->str, ev->len,
+		           cur(s)->map[s->y], (uint16_t)s->x, layer_damage, s);
 		break;
 	}
 }

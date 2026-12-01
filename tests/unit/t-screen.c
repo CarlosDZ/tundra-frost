@@ -1,4 +1,5 @@
 #include "history.c"
+#include "layers.c"
 #include "screen.c"
 #include "test.h"
 #include "vt.c"
@@ -360,7 +361,36 @@ static void test_fuzz(void) {
 	CHECK(held, "random edits leave every row zero past its length");
 }
 
+static int layers_now(void) { return s.ly[s.alt].n; }
+
+static void test_layers(void) {
+	start(10, 4);
+	feed("\x1b[3;5H\x1b_frost layer 1 below; rect 0 0 4 2 fill surface\x1b\\");
+	CHECK(layers_now() == 1 && s.ly[0].l[0].row == s.grid[0].map[2] &&
+	          s.ly[0].l[0].col == 4 && s.dirty[2] && s.dirty[3],
+	      "a layer anchors at the cursor and damages its rows");
+	feed("\x1b[3;5Hxyz\x1b[3;1H\x1b[1K");
+	CHECK(layers_now() == 1, "text over it or erasing before it keeps it");
+	feed("\x1b[2;1H\x1b[J");
+	CHECK(layers_now() == 0, "erasing the screen below takes it away");
+	feed(
+	    "\x1b[3;5H\x1b_frost layer 1 below; rect 0 0 4 2\x1b\\\x1b[3;1H\x1b[K");
+	CHECK(layers_now() == 0, "and so does erasing its line");
+	feed("\x1b[1;1H\x1b_frost layer 1 below; rect 0 0 4 2\x1b\\\x1b[4;1H\n");
+	CHECK(layers_now() == 0, "a layer that scrolls off the screen goes");
+	feed("\x1b[2;1H\x1b_frost layer 1 below; rect 0 0 4 2\x1b\\\x1b[4;1H\n");
+	CHECK(layers_now() == 1 && s.ly[0].l[0].row == s.grid[0].map[0],
+	      "one that scrolls inside the screen moves with its line");
+	feed("\x1b[?1049h");
+	CHECK(layers_now() == 0 && s.ly[0].n == 1,
+	      "each screen has its own layers");
+	feed("\x1b[?1049l\x1b"
+	     "c");
+	CHECK(layers_now() == 0, "a reset takes them all");
+}
+
 int main(void) {
+	test_layers();
 	test_print();
 	test_scroll();
 	test_erase();
