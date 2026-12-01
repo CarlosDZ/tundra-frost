@@ -169,11 +169,56 @@ static struct tdraw_font *font_of(const struct render *r,
 	return (c->attr & ATTR_BOLD) && r->bold ? r->bold : r->font;
 }
 
+static int is_block(uint32_t cp) {
+	return cp >= 0x2580 && cp <= 0x259F && (cp < 0x2591 || cp > 0x2593);
+}
+
+static int part(int whole, int eighths) {
+	int n = (whole * eighths + 4) / 8;
+	return n > 0 ? n : 1;
+}
+
+static int block(struct tdraw_canvas *c, uint32_t cp, int px, int py, int w,
+                 int h, uint32_t col) {
+	static const uint8_t quads[] = {4, 8, 1, 13, 9, 7, 11, 2, 6, 14};
+	int hw = w / 2, hh = h / 2;
+	if (cp >= 0x2581 && cp <= 0x2588) {
+		int bh = part(h, (int)(cp - 0x2580));
+		tdraw_fill(c, px, py + h - bh, w, bh, col);
+	} else if (cp >= 0x2589 && cp <= 0x258F) {
+		tdraw_fill(c, px, py, part(w, (int)(0x2590 - cp)), h, col);
+	} else if (cp == 0x2580) {
+		tdraw_fill(c, px, py, w, hh, col);
+	} else if (cp == 0x2590) {
+		tdraw_fill(c, px + hw, py, w - hw, h, col);
+	} else if (cp == 0x2594) {
+		tdraw_fill(c, px, py, w, part(h, 1), col);
+	} else if (cp == 0x2595) {
+		int bw = part(w, 1);
+		tdraw_fill(c, px + w - bw, py, bw, h, col);
+	} else if (cp >= 0x2596 && cp <= 0x259F) {
+		unsigned q = quads[cp - 0x2596];
+		if (q & 1)
+			tdraw_fill(c, px, py, hw, hh, col);
+		if (q & 2)
+			tdraw_fill(c, px + hw, py, w - hw, hh, col);
+		if (q & 4)
+			tdraw_fill(c, px, py + hh, hw, h - hh, col);
+		if (q & 8)
+			tdraw_fill(c, px + hw, py + hh, w - hw, h - hh, col);
+	} else {
+		return 0;
+	}
+	return 1;
+}
+
 static void glyph(struct render *r, struct tdraw_canvas *c,
                   const struct cell *cl, int px, int py, uint32_t color) {
 	char b[4];
 	struct tdraw_font *f = font_of(r, cl);
-	tdraw_text(c, f, px, py, b, utf8(b, cl->cp), color);
+	int w = (cl->attr & ATTR_WIDE) ? 2 * r->cw : r->cw;
+	if (!block(c, cl->cp, px, py, w, r->ch, color))
+		tdraw_text(c, f, px, py, b, utf8(b, cl->cp), color);
 	for (int i = 0; i < CELL_COMB && cl->comb[i]; i++)
 		tdraw_text(c, f, px, py, b, utf8(b, cl->comb[i]), color);
 }
@@ -259,7 +304,7 @@ void render_row(struct render *r, struct tdraw_canvas *c, const struct view *v,
 			continue;
 		}
 		colors(r, v, cl, &fg, &bg);
-		if ((cl->attr & ATTR_WIDE) || cl->comb[0]) {
+		if ((cl->attr & ATTR_WIDE) || cl->comb[0] || is_block(cl->cp)) {
 			int span = (cl->attr & ATTR_WIDE) ? 2 : 1;
 			if (x + span <= cols)
 				glyph(r, c, cl, r->ox + x * r->cw, py, fg);
@@ -271,7 +316,7 @@ void render_row(struct render *r, struct tdraw_canvas *c, const struct view *v,
 		size_t n = 0;
 		while (x < cols && n + 4 <= sizeof(buf)) {
 			const struct cell *d = &row[x];
-			if (!d->cp || d->comb[0] ||
+			if (!d->cp || d->comb[0] || is_block(d->cp) ||
 			    (d->attr & (ATTR_WIDE | ATTR_WIDE_TAIL | ATTR_HIDDEN)) ||
 			    font_of(r, d) != f)
 				break;

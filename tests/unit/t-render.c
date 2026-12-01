@@ -151,6 +151,18 @@ static void test_cells(void) {
 	          pix(0, 0, 0, 12) == BLACK,
 	      "an underline under the baseline, across the cell");
 
+	start("\xe2\x96\x94\xe2\x96\x95\xe2\x96\x81\xe2\x96\x9a");
+	render_row(&r, cv, &v, 0);
+	CHECK(pix(0, 0, 0, 1) == WHITE && pix(0, 0, 7, 1) == WHITE &&
+	          pix(0, 0, 0, 2) == BLACK && pix(1, 0, 7, 15) == WHITE &&
+	          pix(1, 0, 6, 0) == BLACK && pix(2, 0, 3, 14) == WHITE &&
+	          pix(2, 0, 3, 13) == BLACK,
+	      "eighth blocks fill the edge of the cell, whatever the font");
+	CHECK(pix(3, 0, 0, 0) == WHITE && pix(3, 0, 3, 7) == WHITE &&
+	          pix(3, 0, 4, 0) == BLACK && pix(3, 0, 7, 15) == WHITE &&
+	          pix(3, 0, 0, 8) == BLACK,
+	      "and quadrants their quarters");
+
 	start("\x1b[4:2m ");
 	render_row(&r, cv, &v, 0);
 	CHECK(pix(0, 0, 3, 13) == WHITE && pix(0, 0, 3, 14) == BLACK &&

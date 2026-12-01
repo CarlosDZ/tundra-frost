@@ -72,8 +72,10 @@ and frost says so.
 | `shell` | The program of each new tab and pane, as an absolute path; `$SHELL` is left as it is | `$SHELL` |
 
 The colours come from the theme, `frost.` keys before the common ones, and the
-letters from the `mono` fonts, both through tundra-libdraw. `size N` in the
-frost line changes the size of a window while it is open.
+letters from the `mono` fonts, both through tundra-libdraw. frost draws the
+block elements itself, from U+2580 to U+259F but the shades, so that they fill
+the cell exactly with any font. `size N` in the frost line changes the size of a
+window while it is open.
 
 ## Terminal type and ssh
 
