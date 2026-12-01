@@ -31,5 +31,13 @@ int main(void) {
 	          !parses("size = 12px\n") && !memcmp(&before, &c, sizeof(c)),
 	      "a value out of range or not known fails, and changes nothing");
 	CHECK(!parses("window {\n\tsize = 12\n}\n"), "blocks are not for frost");
+	CHECK(!c.shell[0], "without the key there is no shell of frost's own");
+	CHECK(parses("shell = /usr/bin/hermit\n") &&
+	          !strcmp(c.shell, "/usr/bin/hermit"),
+	      "shell takes an absolute path");
+	before = c;
+	CHECK(!parses("shell = hermit\n") && !parses("shell = ~/bin/x\n") &&
+	          !memcmp(&before, &c, sizeof(c)),
+	      "a relative shell fails and changes nothing");
 	return test_summary();
 }

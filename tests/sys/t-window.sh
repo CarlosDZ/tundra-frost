@@ -463,6 +463,23 @@ check "$(cat "$WORK/cwd" 2>/dev/null)" "$WORK/aqui" \
 chord 125 14
 wait_end $cwdw
 
+printf '#!/bin/sh\nprintf "%%s %%s\\n" "$0" "$SHELL" >>"%s/shells"\nexec sleep 5\n' \
+	"$WORK" >"$WORK/myshell"
+chmod +x "$WORK/myshell"
+printf 'shell = %s\n' "$WORK/myshell" >"$XDG_CONFIG_HOME/tundra/frost"
+SHELL=/bin/sh $frost --app-id myshell &
+shellw=$!
+wait_window myshell
+sleep 0.3
+line_order "new"
+sleep 0.5
+check "$(cat "$WORK/shells" 2>/dev/null)" "$WORK/myshell /bin/sh
+$WORK/myshell /bin/sh" \
+	"the shell key opens the first tab and a new one, and SHELL stays as it was"
+chord 125 14
+wait_end $shellw
+rm -f "$XDG_CONFIG_HOME/tundra/frost"
+
 FROST_TEST_DUMP=$WORK/back.png $frost --app-id back sh -c \
 	'echo B; for i in $(seq 100); do echo A; done; sleep 1.5' &
 win=$!

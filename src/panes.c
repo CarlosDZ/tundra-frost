@@ -218,6 +218,9 @@ static int spawn(struct pane *t, char **argv, const char *cwd) {
 int pane_new(unsigned group, int at, char **argv, const char *cwd, int focus) {
 	if (w.npanes == PANES_MAX)
 		return -1;
+	char *shell[2] = {w.cfg.shell, NULL};
+	if ((!argv || !argv[0]) && w.cfg.shell[0])
+		argv = shell;
 	int i = at < 0 || at > w.npanes ? w.npanes : at;
 	memmove(&w.panes[i + 1], &w.panes[i],
 	        (size_t)(w.npanes - i) * sizeof(w.panes[0]));

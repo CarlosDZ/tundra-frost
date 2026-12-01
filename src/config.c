@@ -9,7 +9,7 @@
 static struct tconf parsed;
 
 void config_default(struct config *c) {
-	*c = (struct config){24, 32, CURSOR_BAR, 1};
+	*c = (struct config){24, 32, CURSOR_BAR, 1, ""};
 }
 
 static int bounded(const char *v, int lo, int hi, int *out) {
@@ -54,6 +54,10 @@ int config_parse(const char *text, size_t len, struct config *c, char *err) {
 			bad = !strcmp(v, "yes")  ? (next.blink = 1, 0)
 			      : !strcmp(v, "no") ? (next.blink = 0, 0)
 			                         : -1;
+		else if (!strcmp(it->key, "shell"))
+			bad = v[0] != '/' || strlen(v) >= sizeof(next.shell)
+			          ? -1
+			          : (snprintf(next.shell, sizeof(next.shell), "%s", v), 0);
 		else
 			return fail(err, it->line, "unknown key", it->key);
 		if (bad)

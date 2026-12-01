@@ -69,6 +69,7 @@ and frost says so.
 | `history` | MB of history of each terminal, 1 to 1024 | `32` |
 | `cursor` | `line`, `block` or `underline`, while the program asks for no other | `line` |
 | `blink` | `yes` or `no`, for that cursor | `yes` |
+| `shell` | The program of each new tab and pane, as an absolute path; `$SHELL` is left as it is | `$SHELL` |
 
 The colours come from the theme, `frost.` keys before the common ones, and the
 letters from the `mono` fonts, both through tundra-libdraw. `size N` in the

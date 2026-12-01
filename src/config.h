@@ -12,6 +12,7 @@ struct config {
 	int history;
 	enum cursor_shape cursor;
 	int blink;
+	char shell[256];
 };
 
 void config_default(struct config *c);
