@@ -298,8 +298,9 @@ static void paint_line(struct buffer *b) {
 		                            marked};
 	}
 	uint32_t ink = cell_rgb(theme_rgb("frost.line.text", NULL, LINE_TEXT));
+	uint32_t bar = theme_rgb("frost.line", NULL, LINE_BAR);
 	struct line_colors lc = {
-	    cell_rgb(theme_rgb("frost.line", NULL, LINE_BAR)), ink, ink,
+	    cell_rgb(bar), ink, ink,
 	    cell_rgb(theme_rgb("frost.line.alert", "alert", 0xff1712))};
 	struct cell *row = calloc((size_t)w.cols, sizeof(*row));
 	if (!row)
@@ -324,14 +325,14 @@ static void paint_line(struct buffer *b) {
 	                  0,      0,    cx >= 0, CURSOR_BAR, 0,
 	                  0,      NULL, NULL,    NULL,       0,
 	                  0,      0,    0,       &pill};
-	int oy = w.r.oy;
-	w.r.oy += (w.rows - 1) * w.r.ch;
+	int oy = w.r.oy, top = w.bh - w.r.ch;
+	tdraw_fill(b->cv, 0, top, w.bw, w.r.ch, 0xFF000000u | bar);
+	w.r.oy = top;
 	render_row(&w.r, b->cv, &lv, 0);
 	render_cursor(&w.r, b->cv, &lv, 1, 1);
 	w.r.oy = oy;
 	free(row);
-	wl_surface_damage_buffer(w.surf, 0, oy + (w.rows - 1) * w.r.ch, w.bw,
-	                         w.r.ch);
+	wl_surface_damage_buffer(w.surf, 0, top, w.bw, w.r.ch);
 }
 
 static void paint_cells(struct buffer *b, int x, int y, const struct cell *c,
@@ -345,12 +346,12 @@ static void paint_cells(struct buffer *b, int x, int y, const struct cell *c,
 	w.r.ox = ox, w.r.oy = oy;
 }
 
-static void paint_borders(struct buffer *b, const int *idx, int n) {
+#ifdef FROST_TEST
+static void log_borders(const int *idx, int n) {
 	int rows = term_rows();
 	size_t cells = (size_t)w.cols * (size_t)rows;
 	uint32_t *cp = malloc(cells * sizeof(*cp));
 	uint8_t *lit = malloc(cells);
-	struct cell *row = calloc((size_t)w.cols, sizeof(*row));
 	struct box boxes[PANES_MAX];
 	int focus = -1;
 	for (int k = 0; k < n; k++) {
@@ -358,34 +359,45 @@ static void paint_borders(struct buffer *b, const int *idx, int n) {
 		if (idx[k] == w.cur)
 			focus = k;
 	}
-	if (cp && lit && row) {
+	if (cp && lit) {
 		mosaic_borders(w.cols, rows, n, boxes, focus, cp, lit);
-#ifdef FROST_TEST
 		long all = 0, on = 0;
 		for (size_t i = 0; i < cells; i++)
 			all += cp[i] != 0, on += lit[i];
 		test_log("borders, cells", all);
 		test_log("borders lit, cells", on);
-#endif
-		uint32_t dim = theme_cell("border", 0x3e494f);
-		uint32_t bright = theme_cell("text", 0xccd2d6);
-		for (int y = 0; y < rows; y++)
-			for (int x = 0; x < w.cols;) {
-				size_t i = (size_t)y * (size_t)w.cols + (size_t)x;
-				if (!cp[i]) {
-					x++;
-					continue;
-				}
-				int from = x;
-				for (; x < w.cols && cp[i]; x++, i++)
-					row[x] =
-					    (struct cell){.cp = cp[i], .fg = lit[i] ? bright : dim};
-				paint_cells(b, from, y, row + from, x - from);
-			}
 	}
 	free(cp);
 	free(lit);
-	free(row);
+}
+#endif
+
+static void frame(struct buffer *b, const struct box *bx, uint32_t rgb) {
+	int top = bx->y, bottom = bx->y + bx->rows, d = (w.r.cw + 2) / 3;
+	if (bx->title_y >= 0 && bx->title_y < top)
+		top = bx->title_y;
+	if (bx->title_y >= bottom)
+		bottom = bx->title_y + 1;
+	int x0 = w.r.ox + bx->x * w.r.cw - d, y0 = w.r.oy + top * w.r.ch - d;
+	int x1 = w.r.ox + (bx->x + bx->cols) * w.r.cw + d;
+	int y1 = w.r.oy + bottom * w.r.ch + d;
+	struct tdraw_pen pen = {0xFF000000u | rgb, 1, 1};
+	tdraw_rect(b->cv, (float)x0 + 0.5f, (float)y0 + 0.5f, (float)(x1 - x0 - 1),
+	           (float)(y1 - y0 - 1), (float)(w.r.cw / 2), &pen);
+}
+
+static void paint_borders(struct buffer *b, const int *idx, int n) {
+#ifdef FROST_TEST
+	log_borders(idx, n);
+#endif
+	uint32_t dim = theme_rgb("frost.pane", "border", 0x3e494f);
+	uint32_t focus = theme_rgb("frost.pane.focus", "color4", 0x5c96ff);
+	for (int k = 0; k < n; k++)
+		if (idx[k] != w.cur)
+			frame(b, &w.panes[idx[k]].box, dim);
+	for (int k = 0; k < n; k++)
+		if (idx[k] == w.cur)
+			frame(b, &w.panes[idx[k]].box, focus);
 }
 
 static void paint_titles(struct buffer *b, const int *idx, int n) {

@@ -17,6 +17,7 @@
 #define WHITE 0xffffffffu
 #define RED 0xffff0000u
 #define BLUE 0xff0000ffu
+#define GREEN 0xff00ff00u
 
 static const uint8_t A[16] = {0x00, 0x18, 0x24, 0x42, 0x42, 0x7e, 0x42, 0x42,
                               0x42, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
@@ -56,7 +57,7 @@ static void setup(void) {
 	snprintf(conf, sizeof(conf), "mono = %s\n", p);
 	write_file("fonts", conf);
 	write_file("theme", "background = 000000\ntext = ffffff\n"
-	                    "color1 = ff0000\ncolor4 = 0000ff\n");
+	                    "color1 = ff0000\ncolor4 = 0000ff\ncolor12 = 00ff00\n");
 	setenv("HOME", home, 1);
 	cv = tdraw_canvas_new(px, W, H, W * 4);
 }
@@ -199,20 +200,21 @@ static void test_cursor(void) {
 	start("A\x1b[1;1H\x1b[2 q");
 	render_row(&r, cv, &v, 0);
 	render_cursor(&r, cv, &v, 1, 1);
-	CHECK(pix(0, 0, 0, 0) == WHITE && pix(0, 0, 1, 5) == BLACK,
-	      "a block cursor, with its letter in the background colour");
+	CHECK(pix(0, 0, 0, 0) == GREEN && pix(0, 0, 1, 5) == BLACK,
+	      "a block cursor in colour 12, with its letter in the background "
+	      "colour");
 
 	start("A\x1b[1;1H\x1b[2 q");
 	render_row(&r, cv, &v, 0);
 	render_cursor(&r, cv, &v, 0, 1);
-	CHECK(pix(0, 0, 0, 0) == WHITE && pix(0, 0, 3, 8) == BLACK &&
+	CHECK(pix(0, 0, 0, 0) == GREEN && pix(0, 0, 3, 8) == BLACK &&
 	          pix(0, 0, 1, 5) == WHITE,
 	      "without focus, its outline");
 
 	start("A");
 	render_row(&r, cv, &v, 0);
 	render_cursor(&r, cv, &v, 1, 1);
-	CHECK(pix(1, 0, 0, 5) == WHITE && pix(1, 0, 1, 5) == BLACK,
+	CHECK(pix(1, 0, 0, 5) == GREEN && pix(1, 0, 1, 5) == BLACK,
 	      "by default, a line");
 
 	start("A");
@@ -220,7 +222,7 @@ static void test_cursor(void) {
 	render_cursor(&r, cv, &v, 1, 0);
 	CHECK(pix(1, 0, 0, 5) == BLACK, "and it blinks off");
 	render_cursor(&r, cv, &v, 0, 0);
-	CHECK(pix(1, 0, 0, 5) == WHITE, "but not without focus");
+	CHECK(pix(1, 0, 0, 5) == GREEN, "but not without focus");
 
 	start("\x1b[?25l");
 	render_cursor(&r, cv, &v, 1, 1);

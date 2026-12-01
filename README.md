@@ -54,8 +54,10 @@ their panes as a mosaic in the tab. It answers `display-message`,
 `list-panes`, `split-window`, `kill-pane`, `select-pane`, `select-layout`
 (`main-vertical`, `tiled`, `even-horizontal`, `even-vertical`),
 `resize-pane -x`, `respawn-pane`, `set-option` and `show-options`, and the
-rest fails with a message. A pane takes the keyboard with a click. A tmux on
-another machine, over ssh, is not touched.
+rest fails with a message. Each pane has a thin round frame, `frost.pane` or
+`border`, and the one with the keyboard `frost.pane.focus` or `color4`. A pane
+takes the keyboard with a click. A tmux on another machine, over ssh, is not
+touched.
 
 ## Configuration
 
@@ -74,9 +76,10 @@ and frost says so.
 The colours come from the theme, `frost.` keys before the common ones, and the
 letters from the `mono` fonts, both through tundra-libdraw. frost draws the
 block elements itself, from U+2580 to U+259F but the shades, so that they fill
-the cell exactly with any font. The grid keeps two thirds of the width of a
-cell from each edge of the window. `size N` in the frost line changes the size of a window
-while it is open.
+the cell exactly with any font. The grid keeps two thirds of the width of a cell
+from each edge of the window, and the frost line goes from edge to edge at the
+bottom. The cursor takes `frost.cursor`, or else `color12`. `size N` in the
+frost line changes the size of a window while it is open.
 
 ## Layers
 

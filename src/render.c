@@ -8,11 +8,11 @@
 #define PAL_CURSOR 258
 
 static const uint32_t base16[16] = {
-    0x1f2529, 0xff1712, 0x65c55b, 0xd2a408, 0x74acfe, 0xe57fdd,
+    0x1f2529, 0xff1712, 0x65c55b, 0xd2a408, 0x5c96ff, 0xe57fdd,
     0x11c2ca, 0x889196, 0x3e494f, 0xff3e2f, 0x89dc80, 0xecbd3a,
     0xa0c6ff, 0xfa9ff2, 0x10dee7, 0xe2e6e9,
 };
-#define DEFAULT_BG 0x141a1e
+#define DEFAULT_BG 0x0f1417
 #define DEFAULT_TEXT 0xccd2d6
 #define DEFAULT_BORDER 0x3e494f
 
@@ -52,7 +52,7 @@ void render_theme(struct render *r, const struct tdraw_theme *t) {
 	r->theme[PAL_FG] = theme_pick(t, "frost.text", "text", DEFAULT_TEXT);
 	r->theme[PAL_BG] =
 	    theme_pick(t, "frost.background", "background", DEFAULT_BG);
-	r->theme[PAL_CURSOR] = theme_pick(t, "frost.cursor", "text", DEFAULT_TEXT);
+	r->theme[PAL_CURSOR] = theme_pick(t, "frost.cursor", "color12", base16[12]);
 	r->selection = theme_pick(t, "frost.selection", "border", DEFAULT_BORDER);
 	for (int i = 0; i < NAMED_COLORS; i++) {
 		char own[32];
