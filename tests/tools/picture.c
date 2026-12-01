@@ -147,6 +147,7 @@ static int paint(const char *in, int cols, int rows, const char *out) {
 	if (!c)
 		return 1;
 	render_fit(&r, w, h, &c_, &r_);
+	r.ox = r.oy = 0;
 	tdraw_fill(c, 0, 0, w, h, render_color(&r, &v, COLOR_DEFAULT, 0));
 	for (int y = 0; y < rows; y++)
 		render_row(&r, c, &v, y);
@@ -175,14 +176,21 @@ static int line_sample(const char *out) {
 	const char *err;
 	if (t && tdraw_theme_load(t, &err) >= 0)
 		render_theme(&r, t);
-	uint32_t c[4] = {0x1f2529, 0xccd2d6, 0x889196, 0xff1712};
-	const char *names[4] = {"frost.line", "text", "dim", "alert"};
+	uint32_t c[4] = {LINE_BAR, LINE_TEXT, LINE_TEXT, LINE_CURRENT};
+	const char *names[4] = {"frost.line", "frost.line.text", "frost.line.text",
+	                        "frost.line.current"};
 	for (int i = 0; i < 4; i++) {
 		uint32_t v = t ? tdraw_theme_color(t, names[i], c[i]) : c[i];
-		c[i] = COLOR_RGB(v >> 16 & 0xFF, v >> 8 & 0xFF, v & 0xFF);
+		c[i] = v & 0xFFFFFF;
 	}
+	uint32_t red = t ? tdraw_theme_color(t, "alert", 0xff1712) : 0xff1712;
 	tdraw_theme_free(t);
-	struct line_colors lc = {c[0], c[1], c[2], c[3]};
+	struct line_colors lc = {
+	    COLOR_RGB(c[0] >> 16, c[0] >> 8 & 0xFF, c[0] & 0xFF),
+	    COLOR_RGB(c[1] >> 16, c[1] >> 8 & 0xFF, c[1] & 0xFF),
+	    COLOR_RGB(c[2] >> 16, c[2] >> 8 & 0xFF, c[2] & 0xFF),
+	    COLOR_RGB(red >> 16 & 0xFF, red >> 8 & 0xFF, red & 0xFF)};
+	static struct shm_layers pill;
 
 	struct scr s;
 	scr_init(&s, COLS, ROWS);
@@ -206,6 +214,7 @@ static int line_sample(const char *out) {
 	if (!cv)
 		return 1;
 	render_fit(&r, w, ROWS * r.ch, &c_, &r_);
+	r.ox = r.oy = 0;
 	struct grid *g = &s.grid[0];
 	struct view v = {
 	    s.cols, s.rows,    g->cells,      g->map, s.x, s.y, 0, 1, CURSOR_BAR, 0,
@@ -217,14 +226,15 @@ static int line_sample(const char *out) {
 	render_cursor(&r, cv, &v, 0, 1);
 	for (int i = 0; i < 4; i++) {
 		struct cell row[COLS];
-		int cx;
+		int cx, current[2];
 		line_cells(row, COLS, tabs, 3, lines[i].open, lines[i].input,
-		           lines[i].msg, lines[i].error, &lc, &cx);
+		           lines[i].msg, lines[i].error, &lc, &cx, current);
+		line_layer(&pill, current, c[3]);
 		uint16_t map = 0;
 		struct view lv = {COLS, 1,    row,     &map,       cx < 0 ? 0 : cx,
 		                  0,    0,    cx >= 0, CURSOR_BAR, 0,
 		                  0,    NULL, NULL,    NULL,       0,
-		                  0,    0,    0,       NULL};
+		                  0,    0,    0,       &pill};
 		r.oy = (ROWS + i) * r.ch;
 		render_row(&r, cv, &lv, 0);
 		render_cursor(&r, cv, &lv, 1, 1);

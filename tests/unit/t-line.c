@@ -46,26 +46,33 @@ int main(void) {
 	      "the rest is a mistake");
 
 	struct cell row[40];
-	int cx;
+	int cx, current[2];
 	struct line_tab tabs[] = {{"shell", 0, 0}, {"nvim", 1, 0}, {"build", 0, 1}};
-	line_cells(row, 40, tabs, 3, 0, "", "", 0, &colors, &cx);
+	line_cells(row, 40, tabs, 3, 0, "", "", 0, &colors, &cx, current);
 	CHECK(!strcmp(letters(row, 40), " 1 shell  2 nvim*  3 build!") && cx < 0,
 	      "closed: each tab with its number, the current one with *, a marked "
 	      "one with !");
 	CHECK(row[1].fg == colors.dim && row[10].fg == colors.text &&
 	          row[19].fg == colors.alert && row[0].bg == colors.bg,
 	      "the current tab in the text colour, the rest dim, a marked one red");
-	line_cells(row, 40, tabs, 3, 1, "goto 2", "", 0, &colors, &cx);
-	CHECK(!strcmp(letters(row, 40), ":goto 2   1 shell  2 nvim*  3 build!") ||
-	          strstr(letters(row, 40), ":goto 2") == letters(row, 40),
-	      "open: the prompt and what is typed");
-	CHECK(cx == 7, "the cursor after what is typed");
-	CHECK(row[39].cp == '!', "and the tabs to the right");
-	line_cells(row, 40, tabs, 3, 1, "", "no tab 9", 1, &colors, &cx);
-	CHECK(!strcmp(letters(row, 40), ":  no tab 9") && row[3].fg == colors.alert,
-	      "a mistake shows instead of the tabs, in red");
+	CHECK(current[0] == 9 && current[1] == 18,
+	      "the current tab spans its cells with a space each side");
+	line_cells(row, 40, tabs, 3, 1, "goto 2", "", 0, &colors, &cx, current);
+	CHECK(!strcmp(letters(row, 40), " 1 shell  2 nvim*  3 build!     :goto 2"),
+	      "open: the tabs stay, and what is typed goes to the right");
+	CHECK(cx == 39 && current[0] == 9, "the cursor after what is typed");
+	line_cells(row, 40, tabs, 3, 1, "", "no tab 9", 1, &colors, &cx, current);
+	CHECK(
+	    !strcmp(letters(row, 40), " 1 shell  2 nvim*  3 build! :  no tab 9") &&
+	        row[28].fg == colors.dim && row[31].fg == colors.alert,
+	    "a mistake shows on the right too, in red");
+	struct line_tab many[] = {{"a long first title", 1, 0},
+	                          {"a long second title", 0, 0}};
+	line_cells(row, 40, many, 2, 1, "goto 2", "", 0, &colors, &cx, current);
+	CHECK(!strcmp(letters(row, 40), " 1 a long first title*  2 a lon :goto 2"),
+	      "tabs that do not fit beside it are cut");
 	struct line_tab longer[] = {{"a very long title of a program", 1, 0}};
-	line_cells(row, 40, longer, 1, 0, "", "", 0, &colors, &cx);
+	line_cells(row, 40, longer, 1, 0, "", "", 0, &colors, &cx, current);
 	CHECK(!strcmp(letters(row, 40), " 1 a very long title of*"),
 	      "a long label is cut");
 	return test_summary();

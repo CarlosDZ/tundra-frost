@@ -32,12 +32,17 @@ struct line_tab {
 	int current, marked;
 };
 
+#define LINE_BAR 0x2b4c6f
+#define LINE_CURRENT 0x1a334f
+#define LINE_TEXT 0xaab4ba
+
 struct line_colors {
 	uint32_t bg, text, dim, alert;
 };
 
 void line_cells(struct cell *row, int cols, const struct line_tab *tabs, int n,
                 int open, const char *input, const char *message, int error,
-                const struct line_colors *c, int *cursor_x);
+                const struct line_colors *c, int *cursor_x, int *current);
+void line_layer(struct shm_layers *out, const int *current, uint32_t rgb);
 
 #endif

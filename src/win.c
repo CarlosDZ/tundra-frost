@@ -272,6 +272,20 @@ static uint32_t theme_cell(const char *name, uint32_t fallback) {
 	return COLOR_RGB(c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF);
 }
 
+static uint32_t theme_rgb(const char *own, const char *common,
+                          uint32_t fallback) {
+	if (!w.theme)
+		return fallback;
+	uint32_t c = 0xFF000000u | fallback;
+	if (common)
+		c = tdraw_theme_color(w.theme, common, c);
+	return tdraw_theme_color(w.theme, own, c) & 0xFFFFFF;
+}
+
+static uint32_t cell_rgb(uint32_t c) {
+	return COLOR_RGB(c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF);
+}
+
 static void paint_line(struct buffer *b) {
 	struct line_tab tabs[PANES_MAX];
 	int cur = group_index(T.group);
@@ -283,13 +297,15 @@ static void paint_line(struct buffer *b) {
 		tabs[g] = (struct line_tab){t->name[0] ? t->name : t->title, g == cur,
 		                            marked};
 	}
+	uint32_t ink = cell_rgb(theme_rgb("frost.line.text", NULL, LINE_TEXT));
 	struct line_colors lc = {
-	    theme_cell("frost.line", 0x1f2529), theme_cell("text", 0xccd2d6),
-	    theme_cell("dim", 0x889196), theme_cell("alert", 0xff1712)};
+	    cell_rgb(theme_rgb("frost.line", NULL, LINE_BAR)), ink, ink,
+	    cell_rgb(theme_rgb("frost.line.alert", "alert", 0xff1712))};
 	struct cell *row = calloc((size_t)w.cols, sizeof(*row));
 	if (!row)
 		return;
-	int cx;
+	int cx, current[2];
+	static struct shm_layers pill;
 	int link = !w.line_open && w.link_kind && w.link_url[0];
 #ifdef FROST_TEST
 	static char logged[LINK_MAX];
@@ -299,12 +315,15 @@ static void paint_line(struct buffer *b) {
 	}
 #endif
 	line_cells(row, w.cols, tabs, w.ngroups, w.line_open, w.line_input,
-	           link ? w.link_url : w.line_msg, !link && w.line_error, &lc, &cx);
+	           link ? w.link_url : w.line_msg, !link && w.line_error, &lc, &cx,
+	           current);
+	line_layer(&pill, current,
+	           theme_rgb("frost.line.current", NULL, LINE_CURRENT));
 	uint16_t map = 0;
 	struct view lv = {w.cols, 1,    row,     &map,       cx < 0 ? 0 : cx,
 	                  0,      0,    cx >= 0, CURSOR_BAR, 0,
 	                  0,      NULL, NULL,    NULL,       0,
-	                  0,      0,    0,       NULL};
+	                  0,      0,    0,       &pill};
 	int oy = w.r.oy;
 	w.r.oy += (w.rows - 1) * w.r.ch;
 	render_row(&w.r, b->cv, &lv, 0);
@@ -318,8 +337,8 @@ static void paint_line(struct buffer *b) {
 static void paint_cells(struct buffer *b, int x, int y, const struct cell *c,
                         int n) {
 	uint16_t map = 0;
-	struct view v = {n, 1, c,    &map, 0,    0, 0, 0, CURSOR_BAR,
-	                 0, 0, NULL, NULL, NULL, 0, 0, 0, 0, NULL};
+	struct view v = {n, 1,    c,    &map, 0, 0, 0, 0, CURSOR_BAR, 0,
+	                 0, NULL, NULL, NULL, 0, 0, 0, 0, NULL};
 	int ox = w.r.ox, oy = w.r.oy;
 	w.r.ox += x * w.r.cw, w.r.oy += y * w.r.ch;
 	render_row(&w.r, b->cv, &v, 0);

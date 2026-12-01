@@ -99,8 +99,10 @@ void render_free(struct render *r) {
 }
 
 void render_fit(struct render *r, int width, int height, int *cols, int *rows) {
-	*cols = width / r->cw > 0 ? width / r->cw : 1;
-	*rows = height / r->ch > 0 ? height / r->ch : 1;
+	int m = (2 * r->cw + 1) / 3;
+	int inner_w = width - 2 * m, inner_h = height - 2 * m;
+	*cols = inner_w / r->cw > 0 ? inner_w / r->cw : 1;
+	*rows = inner_h / r->ch > 0 ? inner_h / r->ch : 1;
 	r->width = width, r->height = height;
 	r->ox = (width - *cols * r->cw) / 2;
 	r->oy = (height - *rows * r->ch) / 2;

@@ -74,8 +74,9 @@ and frost says so.
 The colours come from the theme, `frost.` keys before the common ones, and the
 letters from the `mono` fonts, both through tundra-libdraw. frost draws the
 block elements itself, from U+2580 to U+259F but the shades, so that they fill
-the cell exactly with any font. `size N` in the frost line changes the size of a
-window while it is open.
+the cell exactly with any font. The grid keeps two thirds of the width of a
+cell from each edge of the window. `size N` in the frost line changes the size of a window
+while it is open.
 
 ## Layers
 

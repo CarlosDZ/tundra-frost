@@ -53,7 +53,7 @@ wait_window() {
 }
 
 grid_of() {
-	windows | awk -v a="$1" '$3 == a { print int($9 / 24), int($8 / 16) }'
+	windows | awk -v a="$1" '$3 == a { print int(($9 - 22) / 24), int(($8 - 22) / 16) }'
 }
 
 wait_end() {
@@ -136,7 +136,7 @@ reader() {
 point() {
 	cx=${2:-4} cy=${3:-2}
 	set -- $(windows | awk -v a="$1" '$3 == a { print $6, $7, $8, $9 }')
-	cols=$(($3 / 16)) rows=$(($4 / 24))
+	cols=$((($3 - 22) / 16)) rows=$((($4 - 22) / 24))
 	"$ask" move $(($1 + ($3 - cols * 16) / 2 + cx * 16 + 8)) \
 		$(($2 + ($4 - rows * 24) / 2 + cy * 24 + 12)) >/dev/null
 }
@@ -234,7 +234,7 @@ printf 'size = 12\n' >"$XDG_CONFIG_HOME/tundra/frost"
 $frost --app-id small sh -c "sleep 0.5; stty size >$WORK/small; sleep 1" &
 win=$!
 wait_window small
-small=$(windows | awk '$3 == "small" { print int($9 / 12), int($8 / 8) }')
+small=$(windows | awk '$3 == "small" { print int(($9 - 10) / 12), int(($8 - 10) / 8) }')
 wait_end $win
 check "$(cat "$WORK/small")" "$small" \
 	"size in ~/.config/tundra/frost sets the size of the letters"

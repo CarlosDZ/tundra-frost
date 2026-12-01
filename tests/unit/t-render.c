@@ -11,8 +11,8 @@
 #include <stdlib.h>
 #include <sys/stat.h>
 
-#define W 36
-#define H 34
+#define W 46
+#define H 46
 #define BLACK 0xff000000u
 #define WHITE 0xffffffffu
 #define RED 0xffff0000u
@@ -100,8 +100,9 @@ static void test_layout(void) {
 	render_fit(&r, W, H, &cols, &rows);
 	CHECK(r.cw == 8 && r.ch == 16 && r.ascent == 12,
 	      "the cell comes from the mono font");
-	CHECK(cols == 4 && rows == 2 && r.ox == 2 && r.oy == 1,
-	      "the grid is centered, what is left split around it");
+	CHECK(cols == 4 && rows == 2 && r.ox == 7 && r.oy == 7,
+	      "the grid keeps two thirds of a cell's width from each edge, "
+	      "centered in the rest");
 	start("abcd");
 	r.clip_cols = 2;
 	render_row(&r, cv, &v, 0);
