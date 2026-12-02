@@ -21,6 +21,7 @@
 #include <wayland-client.h>
 #include <wayland-cursor.h>
 
+#include "cursor-shape-v1-client-protocol.h"
 #include "kbd.h"
 #include "line.h"
 #include "links.h"
@@ -84,6 +85,9 @@ static void registry_global(void *data, struct wl_registry *reg, uint32_t name,
 	else if (strcmp(iface, zxdg_decoration_manager_v1_interface.name) == 0)
 		w.deco_mgr = wl_registry_bind(reg, name,
 		                              &zxdg_decoration_manager_v1_interface, 1);
+	else if (strcmp(iface, wp_cursor_shape_manager_v1_interface.name) == 0)
+		w.shape_mgr = wl_registry_bind(
+		    reg, name, &wp_cursor_shape_manager_v1_interface, 1);
 }
 
 static void registry_remove(void *data, struct wl_registry *reg,
@@ -1013,8 +1017,21 @@ void set_cursor(void) {
 	const char *name = w.link_kind     ? "pointer"
 	                   : h && h->mouse ? "default"
 	                                   : "text";
-	if (!w.pointer || !w.cursor_theme || !w.enter_serial ||
-	    name == w.cursor_now)
+	if (!w.pointer || !w.enter_serial || name == w.cursor_now)
+		return;
+	if (w.shape_mgr && !w.shape_dev)
+		w.shape_dev =
+		    wp_cursor_shape_manager_v1_get_pointer(w.shape_mgr, w.pointer);
+	if (w.shape_dev) {
+		wp_cursor_shape_device_v1_set_shape(
+		    w.shape_dev, w.enter_serial,
+		    w.link_kind     ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER
+		    : h && h->mouse ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT
+		                    : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT);
+		w.cursor_now = name;
+		return;
+	}
+	if (!w.cursor_theme)
 		return;
 	const char *old = w.link_kind     ? "hand2"
 	                  : h && h->mouse ? "left_ptr"
@@ -1367,6 +1384,9 @@ static void seat_caps(void *data, struct wl_seat *seat, uint32_t caps) {
 		w.pointer = wl_seat_get_pointer(seat);
 		wl_pointer_add_listener(w.pointer, &pointer_listener, NULL);
 	} else if (!pointer && w.pointer) {
+		if (w.shape_dev)
+			wp_cursor_shape_device_v1_destroy(w.shape_dev);
+		w.shape_dev = NULL;
 		wl_pointer_destroy(w.pointer);
 		w.pointer = NULL;
 	}
@@ -1606,6 +1626,10 @@ static void close_window(void) {
 		close(w.paste_fd);
 	if (w.keyboard)
 		wl_keyboard_destroy(w.keyboard);
+	if (w.shape_dev)
+		wp_cursor_shape_device_v1_destroy(w.shape_dev);
+	if (w.shape_mgr)
+		wp_cursor_shape_manager_v1_destroy(w.shape_mgr);
 	if (w.pointer)
 		wl_pointer_destroy(w.pointer);
 	if (w.cursor_surf)

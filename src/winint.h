@@ -78,6 +78,8 @@ struct win {
 	struct wl_keyboard *keyboard;
 	struct wl_pointer *pointer;
 	struct wl_cursor_theme *cursor_theme;
+	struct wp_cursor_shape_manager_v1 *shape_mgr;
+	struct wp_cursor_shape_device_v1 *shape_dev;
 	struct wl_surface *cursor_surf;
 	const char *cursor_now;
 	uint32_t enter_serial;

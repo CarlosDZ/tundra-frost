@@ -29,6 +29,11 @@ kitty when it asks for it.
 | Ctrl + Shift + Space | Opens and closes the frost line |
 | Click and drag | One click selects letters, two words, three lines. The selection is the primary one, and the middle button pastes it. With a program that takes the pointer, Shift gives it back to frost |
 | Ctrl + click | Opens the link under the pointer, of OSC 8 or written, if it is http, https, ftp, file or mailto, with `$BROWSER` or else `caribou` |
+
+The pointer is the text cursor over the text, a hand over a link with Ctrl,
+and the arrow while a program takes it. frost asks the compositor for each by
+name (`cursor-shape-v1`), and draws them from the cursor theme only where the
+compositor cannot.
 | Wheel or touchpad | Goes back in the history. In the alternate screen, the arrows, when the program asks |
 
 ## The frost line
