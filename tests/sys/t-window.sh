@@ -606,4 +606,48 @@ chord 125 14
 wait_end $mosaic
 check "$?" 0 "closing the window closes every pane, the dead ones too"
 
+"$picture" toa "$WORK/d.toa"
+"$picture" png "$WORK/p.png"
+cat >"$WORK/draw.sh" <<'EOF'
+printf '\033[?25l\033_frost image 3 data %s\033\\' "$(base64 -w0 "$1/d.toa")"
+printf '\033_frost layer 1 above; draw 3 0 0 4 2\033\\\n\n\n'
+printf '\033_frost image 4 data %s\033\\' "$(base64 -w0 "$1/p.png")"
+printf '\033_frost layer 2 above; draw 4 0 0 2 1\033\\'
+sleep 1
+EOF
+FROST_TEST_DUMP=$WORK/draw.png $frost sh "$WORK/draw.sh" "$WORK"
+at() {
+	"$picture" pixel "$WORK/draw.png" "$1" "$2"
+}
+check "$(at 0 8) $(at 48 8) $(at 16 8) $(at 16 24)" \
+	"ff3366cc ffff9900 ff101418 ff3366cc" \
+	"a drawing fills its cells at a whole scale, with the colors of the theme"
+check "$(at 4 72) $(at 27 95) $(at 2 72)" "ffff0000 ffffffff ff101418" \
+	"an image fits its cells, smoothed and centered"
+
+cat >"$WORK/anim.sh" <<'EOF'
+printf '\033[?25l\033_frost image 3 data %s\033\\' "$(base64 -w0 "$1/d.toa")"
+printf '\033_frost layer 1 above; draw 3 0 0 4 2 anim blink\033\\'
+sleep 3
+printf '\033[H\033[2J'
+sleep 3
+EOF
+frames_of() {
+	awk '/^frames, count / { n = $NF } END { print n + 0 }' "$WORK/log.anim"
+}
+FROST_TEST_LOG=$WORK/log.anim $frost --app-id anim sh "$WORK/anim.sh" "$WORK" &
+win=$!
+wait_window anim
+sleep 1
+a=$(frames_of)
+sleep 1
+b=$(frames_of)
+sleep 2
+c=$(frames_of)
+sleep 1
+d=$(frames_of)
+check "$([ $((b - a)) -ge 5 ] && echo plays):$((d - c))" "plays:0" \
+	"an animation plays while it is in view, and stops when it goes"
+wait_end $win
+
 finish

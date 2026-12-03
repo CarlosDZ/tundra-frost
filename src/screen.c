@@ -1696,6 +1696,11 @@ static void dispatch(void *ctx, const struct vt_event *ev) {
 		dcs(s, ev->seq, ev->str, ev->len);
 		break;
 	case VT_APC:
+		if (s->hooks.image && ev->len > 12 &&
+		    !memcmp(ev->str, "frost image ", 12)) {
+			s->hooks.image(s->ctx, (const char *)ev->str, ev->len);
+			break;
+		}
 		layers_apc(&s->ly[s->alt], (const char *)ev->str, ev->len,
 		           cur(s)->map[s->y], (uint16_t)s->x, layer_damage, s);
 		break;

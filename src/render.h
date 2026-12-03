@@ -5,6 +5,7 @@
 
 #include <tundra/draw.h>
 
+#include "pics.h"
 #include "screen.h"
 
 #define PAL_SLOTS 259
@@ -21,6 +22,7 @@ struct view {
 	int sel_from, sel_to;
 	int link_from, link_to;
 	const struct shm_layers *layers;
+	struct pics *pics;
 };
 
 #define NAMED_COLORS 10
@@ -36,6 +38,7 @@ struct render {
 	uint32_t theme[PAL_SLOTS];
 	uint32_t selection;
 	uint32_t named[NAMED_COLORS];
+	const struct tdraw_theme *tm;
 	struct {
 		int px;
 		struct tdraw_font *f;

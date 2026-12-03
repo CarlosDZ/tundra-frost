@@ -1,5 +1,7 @@
 #include "history.c"
+#include "imgshm.c"
 #include "layers.c"
+#include "pics.c"
 #include "render.c"
 #include "screen.c"
 #include "select.c"

@@ -36,6 +36,7 @@ static uint32_t theme_pick(const struct tdraw_theme *t, const char *own,
 void render_theme(struct render *r, const struct tdraw_theme *t) {
 	static const uint8_t level[6] = {0, 95, 135, 175, 215, 255};
 	char name[16];
+	r->tm = t;
 	for (int i = 0; i < 16; i++) {
 		snprintf(name, sizeof(name), "color%d", i);
 		r->theme[i] = theme_pick(t, NULL, name, base16[i]);
@@ -405,6 +406,48 @@ static void layer_text(struct render *r, struct tdraw_canvas *c,
 	           layer_color(r, ly->text + s->fill, s->fill_len));
 }
 
+static uint32_t pic_color(const struct render *r, const struct view *v,
+                          const struct pic *p, const struct img_color *c) {
+	uint32_t argb =
+	    0xFF000000u | (uint32_t)c->r << 16 | (uint32_t)c->g << 8 | c->b;
+	if (c->kind == IMG_TERMINAL && c->ref < 256)
+		argb = slot(r, v, c->ref);
+	else if (c->kind == IMG_NAMED && c->ref < p->h.names_len && r->tm)
+		argb = tdraw_theme_color(
+		    r->tm, (const char *)p->map + p->l.names + c->ref, argb);
+	uint32_t a = ((argb >> 24) * c->alpha + 127) / 255;
+	return a << 24 | ((argb >> 16 & 0xFF) * a + 127) / 255 << 16 |
+	       ((argb >> 8 & 0xFF) * a + 127) / 255 << 8 |
+	       ((argb & 0xFF) * a + 127) / 255;
+}
+
+static void layer_draw(struct render *r, struct tdraw_canvas *c,
+                       const struct view *v, const struct shm_layers *ly,
+                       const struct shape *s, int py) {
+	int x0 = r->ox + to_px(s->x, r->cw), y0 = r->oy + to_px(s->y, r->ch);
+	int x1 = r->ox + to_px(s->x + s->w, r->cw);
+	int y1 = r->oy + to_px(s->y + s->h, r->ch);
+	struct pic *p;
+	if (!v->pics || y1 <= py || y0 >= py + r->ch || x1 <= x0 || y1 <= y0)
+		return;
+	long plane = pics_frame(v->pics, ly, s, &p);
+	if (plane < 0)
+		return;
+	uint32_t colors[IMG_PALETTE] = {0};
+	if (p->h.kind == IMG_INDEX) {
+		const struct img_color *pal = pics_palette(p, plane);
+		for (uint32_t e = 0; e < p->h.npal; e++)
+			colors[e] = pic_color(r, v, p, &pal[e]);
+	}
+	const uint32_t *px = pics_argb(p, plane, colors);
+	int dw, dh, whole = p->h.kind == IMG_INDEX;
+	if (!px)
+		return;
+	pics_fit(p->h.w, p->h.h, x1 - x0, y1 - y0, whole, &dw, &dh);
+	tdraw_pixels(c, px, p->h.w, p->h.h, p->h.w * 4, x0 + (x1 - x0 - dw) / 2,
+	             y0 + (y1 - y0 - dh) / 2, dw, dh, !whole);
+}
+
 static void paint_layers(struct render *r, struct tdraw_canvas *c,
                          const struct view *v, int y, int above) {
 	const struct shm_layers *ly = v->layers;
@@ -423,6 +466,8 @@ static void paint_layers(struct render *r, struct tdraw_canvas *c,
 			layer_rect(r, c, ly, s, py);
 		else if (s->kind == SHAPE_TEXT)
 			layer_text(r, c, ly, s, py);
+		else if (s->kind == SHAPE_DRAW)
+			layer_draw(r, c, v, ly, s, py);
 	}
 	if (clipped)
 		tdraw_unclip(c);

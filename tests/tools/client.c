@@ -1,4 +1,5 @@
 #include "history.c"
+#include "imgshm.c"
 #include "layers.c"
 #include "proto.c"
 #include "screen.c"
@@ -6,6 +7,7 @@
 #include "width.c"
 
 #include <dirent.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -59,6 +61,30 @@ static void print_screen(void) {
 		printf("\n");
 	}
 	printf("cursor %d,%d\n", h->x, h->y);
+	const struct shm_layers *ly =
+	    (const void *)(map + shm_layout(h->cols, h->rows).layers);
+	for (int i = 0; i < ly->n && i < SHM_SHAPES; i++)
+		if (ly->s[i].kind == SHAPE_DRAW)
+			printf("draw %u at %d,%d\n", ly->s[i].image,
+			       ly->s[i].x / LAYER_UNIT, ly->s[i].y / LAYER_UNIT);
+}
+
+static void print_image(uint32_t serial, int fd) {
+	const int need = F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE;
+	int seals = fcntl(fd, F_GET_SEALS);
+	struct stat st;
+	struct img_head h;
+	struct img_layout l;
+	if (fstat(fd, &st) < 0 || !st.st_size)
+		return;
+	uint8_t *m = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_SHARED, fd, 0);
+	if (m == MAP_FAILED)
+		return;
+	if (img_check(m, (size_t)st.st_size, &h, &l) == 0 && h.serial == serial)
+		printf("image %u %s %ux%u frames %u%s\n", serial,
+		       h.kind == IMG_INDEX ? "drawing" : "pixels", h.w, h.h, h.nframes,
+		       seals >= 0 && (seals & need) == need ? " sealed" : "");
+	munmap(m, (size_t)st.st_size);
 }
 
 static void print_dirty(void) {
@@ -117,6 +143,15 @@ static void session(int fd, const struct opts *o, int attached) {
 		} else if (type == MSG_BUSY) {
 			printf("busy\n");
 			return;
+		} else if (type == MSG_IMAGE && got >= 0 && n == 4) {
+			uint32_t serial;
+			memcpy(&serial, buf, 4);
+			print_image(serial, got);
+			close(got);
+		} else if (type == MSG_IMAGE_GONE && n == 4) {
+			uint32_t serial;
+			memcpy(&serial, buf, 4);
+			printf("gone %u\n", serial);
 		} else if (type == MSG_TITLE) {
 			printf("title %.*s\n", (int)n, buf);
 		} else if (type == MSG_DAMAGE) {

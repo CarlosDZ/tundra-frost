@@ -1,0 +1,50 @@
+#ifndef FROST_PICS_H
+#define FROST_PICS_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "imgshm.h"
+#include "layers.h"
+
+#define PICS_MAX 64
+#define PICS_ANIMS 64
+
+struct pic {
+	uint32_t serial;
+	const uint8_t *map;
+	size_t size;
+	struct img_head h;
+	struct img_layout l;
+	uint32_t *argb;
+	long plane;
+	uint32_t colors[IMG_PALETTE];
+};
+
+struct pic_anim {
+	uint32_t serial, plane;
+	uint16_t layer, anim;
+	uint64_t start;
+	uint8_t seen, changed;
+};
+
+struct pics {
+	struct pic p[PICS_MAX];
+	int n;
+	size_t total;
+	struct pic_anim a[PICS_ANIMS];
+	int na;
+};
+
+int pics_take(struct pics *ps, uint32_t serial, int fd);
+void pics_drop(struct pics *ps, uint32_t serial);
+void pics_free(struct pics *ps);
+long pics_tick(struct pics *ps, const struct shm_layers *ly, int rows,
+               uint64_t now, uint8_t *stale);
+long pics_frame(struct pics *ps, const struct shm_layers *ly,
+                const struct shape *s, struct pic **out);
+const struct img_color *pics_palette(const struct pic *p, long plane);
+const uint32_t *pics_argb(struct pic *p, long plane, const uint32_t *colors);
+void pics_fit(int w, int h, int bw, int bh, int whole, int *dw, int *dh);
+
+#endif

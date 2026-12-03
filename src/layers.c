@@ -131,6 +131,16 @@ static int ly_text(struct build *b, const struct tok *t, uint16_t *off,
 	return n ? ly_keep(b, buf, n, off, len) : -1;
 }
 
+static int ly_name(struct build *b, const struct tok *t, uint16_t *off,
+                   uint16_t *len) {
+	if (!t->n || t->n >= SHAPE_NAME_MAX)
+		return -1;
+	for (size_t i = 0; i < t->n; i++)
+		if ((unsigned char)t->p[i] <= ' ' || t->p[i] == 0x7f)
+			return -1;
+	return ly_keep(b, t->p, t->n, off, len);
+}
+
 static int ly_choice(const struct tok *t, const char *a, const char *b,
                      const char *c, uint8_t *out) {
 	if (ly_is(t, a))
@@ -151,6 +161,10 @@ static int ly_option(struct build *b, struct shape *s, const struct tok *t,
 	int rect = s->kind == SHAPE_RECT;
 	if (!ly_next(p, end, &a))
 		return -1;
+	if (s->kind == SHAPE_DRAW)
+		return ly_is(t, "anim") && !s->text_len
+		           ? ly_name(b, &a, &s->text, &s->text_len)
+		           : -1;
 	if (rect && ly_is(t, "radius"))
 		return ly_number(&a, &s->radius) < 0 || s->radius < 0 ? -1 : 0;
 	if (rect && ly_is(t, "fill"))
@@ -183,7 +197,7 @@ static int32_t ly_floor_div(int32_t a, int32_t b) {
 
 static void ly_extent(struct layer *l, const struct shape *s) {
 	int32_t top, bottom;
-	if (s->kind == SHAPE_RECT) {
+	if (s->kind != SHAPE_TEXT) {
 		top = ly_floor_div(s->y, LAYER_UNIT);
 		bottom = ly_floor_div(s->y + s->h - 1, LAYER_UNIT);
 	} else {
@@ -212,15 +226,24 @@ static int ly_shape(struct build *b, const char *p, const char *end) {
 		s->kind = SHAPE_RECT;
 	else if (ly_is(&t, "text"))
 		s->kind = SHAPE_TEXT, s->size = LAYER_UNIT;
+	else if (ly_is(&t, "draw"))
+		s->kind = SHAPE_DRAW;
 	else
 		return -1;
-	int nums = s->kind == SHAPE_RECT ? 4 : 2;
+	if (s->kind == SHAPE_DRAW) {
+		long id;
+		if (!ly_next(&p, end, &t) || ly_integer(&t, 1, 65535, &id) < 0)
+			return -1;
+		s->image = (uint32_t)id;
+	}
+	int nums = s->kind == SHAPE_TEXT ? 2 : 4;
 	for (int i = 0; i < nums; i++)
 		if (!ly_next(&p, end, &t) || ly_number(&t, &v[i]) < 0)
 			return -1;
 	s->x = v[0], s->y = v[1];
-	if (s->kind == SHAPE_RECT) {
-		if (v[2] < 0 || v[3] < 0)
+	if (s->kind != SHAPE_TEXT) {
+		if (v[2] < 0 || v[3] < 0 ||
+		    (s->kind == SHAPE_DRAW && (v[2] == 0 || v[3] == 0)))
 			return -1;
 		s->w = v[2], s->h = v[3];
 	} else if (!ly_next(&p, end, &t) ||
@@ -389,6 +412,7 @@ void layers_place(const struct layers *ly, const uint16_t *map, int rows,
 			*d = ly->s[k];
 			d->x += l->col * LAYER_UNIT;
 			d->y += (y + shift) * LAYER_UNIT;
+			d->layer = l->id;
 		}
 	}
 	out->n = (uint16_t)n;
@@ -458,6 +482,7 @@ void layers_place_old(const struct layers *old, uint32_t top, int shown,
 		for (int k = l->first; k < l->first + l->n && n < SHM_SHAPES; k++) {
 			struct shape *d = &out->s[n++];
 			*d = old->s[k];
+			d->layer = l->id;
 			d->x += l->col * LAYER_UNIT;
 			d->y += (int32_t)(l->line - top) * LAYER_UNIT;
 			if (d->fill_len)

@@ -73,4 +73,27 @@ last=$($client $term 20 3 -s 200 -- seq 1 100000 | grep -c '^|100000$')
 ms=$((($(date +%s%N) - start) / 1000000))
 check "$last $([ "$ms" -lt 5000 ] && echo fast || echo "$ms ms")" "1 fast" \
 	"a window that paints slowly does not hold the program"
+
+pics=$(mktemp -d)
+build/test/tools/picture toa "$pics/d.toa"
+build/test/tools/picture png "$pics/p.png"
+cat >"$pics/show.sh" <<'EOF'
+send() {
+	printf '\033_frost image %s data %s\033\\' "$1" "$(base64 -w0 "$2")"
+}
+send 3 "$1/d.toa"
+printf '\033_frost layer 1 above; draw 3 0 0 4 2 anim blink\033\\'
+send 4 "$1/p.png"
+printf '\033_frost image 5 data %s\033\\' "$(printf 'TOA broken' | base64 -w0)"
+send 3 "$1/d.toa"
+sleep 0.2
+EOF
+check "$($client $term 20 3 -- sh "$pics/show.sh" "$pics" |
+	grep -E '^(image|gone|draw|exit) ')" "image 1 drawing 4x2 frames 3 sealed
+image 2 pixels 2x2 frames 1 sealed
+gone 1
+image 4 drawing 4x2 frames 3 sealed
+draw 4 at 0,0
+exit 0" "drawings and images decode in frost-term and reach the window sealed"
+rm -rf "$pics"
 exit $fail

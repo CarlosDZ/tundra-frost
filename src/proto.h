@@ -28,6 +28,8 @@ enum msg_type {
 	MSG_INFO,
 	MSG_BUSY,
 	MSG_LINK,
+	MSG_IMAGE,
+	MSG_IMAGE_GONE,
 
 	MSG_TMUX = 64,
 	MSG_TMUX_DONE,

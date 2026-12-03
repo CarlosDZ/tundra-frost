@@ -232,7 +232,8 @@ static int view_of(const struct pane *t, struct view *v) {
 	                   0,
 	                   0,
 	                   0,
-	                   (const struct shm_layers *)(t->map + l.layers)};
+	                   (const struct shm_layers *)(t->map + l.layers),
+	                   (struct pics *)&t->pics};
 	if (h->cursor_shape == CURSOR_DEFAULT)
 		v->cursor_blink = w.cfg.blink;
 	if (t == &T && w.sel_on)
@@ -265,6 +266,22 @@ static void blink_arm(int on) {
 	timerfd_settime(w.blink, 0, &t, NULL);
 	w.blinking = on;
 	w.lit = 1;
+}
+
+static void anim_arm(long ms) {
+	struct itimerspec t = {0};
+	if (ms >= 0) {
+		ms = ms < 1 ? 1 : ms;
+		t.it_value.tv_sec = ms / 1000;
+		t.it_value.tv_nsec = ms % 1000 * 1000000L;
+	}
+	timerfd_settime(w.anim, 0, &t, NULL);
+}
+
+static uint64_t now_ms(void) {
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
 }
 
 static void frame_done(void *data, struct wl_callback *cb, uint32_t time);
@@ -328,7 +345,7 @@ static void paint_line(struct buffer *b) {
 	struct view lv = {w.cols, 1,    row,     &map,       cx < 0 ? 0 : cx,
 	                  0,      0,    cx >= 0, CURSOR_BAR, 0,
 	                  0,      NULL, NULL,    NULL,       0,
-	                  0,      0,    0,       &pill};
+	                  0,      0,    0,       &pill,      NULL};
 	int oy = w.r.oy, top = w.bh - w.r.ch;
 	tdraw_fill(b->cv, 0, top, w.bw, w.r.ch, 0xFF000000u | bar);
 	w.r.oy = top;
@@ -343,7 +360,7 @@ static void paint_cells(struct buffer *b, int x, int y, const struct cell *c,
                         int n) {
 	uint16_t map = 0;
 	struct view v = {n, 1,    c,    &map, 0, 0, 0, 0, CURSOR_BAR, 0,
-	                 0, NULL, NULL, NULL, 0, 0, 0, 0, NULL};
+	                 0, NULL, NULL, NULL, 0, 0, 0, 0, NULL,       NULL};
 	int ox = w.r.ox, oy = w.r.oy;
 	w.r.ox += x * w.r.cw, w.r.oy += y * w.r.ch;
 	render_row(&w.r, b->cv, &v, 0);
@@ -456,6 +473,9 @@ static void draw_pane(struct pane *t, int bi, int full) {
 	int ox = w.r.ox, oy = w.r.oy;
 	w.r.ox += bx->x * w.r.cw, w.r.oy += bx->y * w.r.ch;
 	w.r.clip_cols = bx->cols;
+	long next = pics_tick(&t->pics, v.layers, rows, now_ms(), stale);
+	if (next >= 0 && (w.anim_next < 0 || next < w.anim_next))
+		w.anim_next = next;
 	int top = rows, bottom = -1;
 	for (int y = 0; y < rows; y++) {
 		if (!stale[y] && !(t->damage && dirty[y]))
@@ -515,8 +535,10 @@ static void draw(void) {
 			paint_titles(b, idx, n);
 		}
 	}
+	w.anim_next = -1;
 	for (int k = 0; k < n; k++)
 		draw_pane(&w.panes[idx[k]], b == &w.buf[1], full);
+	anim_arm(w.anim_next);
 	w.tick = 0;
 	if (line_shown())
 		paint_line(b);
@@ -1651,6 +1673,8 @@ static void close_window(void) {
 	wl_display_disconnect(w.dpy);
 }
 
+#define FIXED_FDS 7
+
 static void loop(const struct cli *c) {
 	const char *err;
 	while (!w.ended) {
@@ -1661,17 +1685,18 @@ static void loop(const struct cli *c) {
 			wl_display_cancel_read(w.dpy);
 			return;
 		}
-		struct pollfd p[6 + PANES_MAX] = {
+		struct pollfd p[FIXED_FDS + PANES_MAX] = {
 		    {wl_display_get_fd(w.dpy), POLLIN, 0},
 		    {w.ctl, POLLIN, 0},
 		    {w.theme ? tdraw_theme_fd(w.theme) : -1, POLLIN, 0},
 		    {w.blink, POLLIN, 0},
 		    {w.rep, POLLIN, 0},
-		    {w.paste_fd, POLLIN, 0}};
+		    {w.paste_fd, POLLIN, 0},
+		    {w.anim, POLLIN, 0}};
 		int nt = w.npanes;
 		for (int i = 0; i < nt; i++)
-			p[6 + i] = (struct pollfd){w.panes[i].sock, POLLIN, 0};
-		if (poll(p, (nfds_t)(6 + nt), -1) < 0 && errno != EINTR) {
+			p[FIXED_FDS + i] = (struct pollfd){w.panes[i].sock, POLLIN, 0};
+		if (poll(p, (nfds_t)(FIXED_FDS + nt), -1) < 0 && errno != EINTR) {
 			wl_display_cancel_read(w.dpy);
 			perror("poll error");
 			return;
@@ -1692,10 +1717,10 @@ static void loop(const struct cli *c) {
 				return;
 		}
 		for (int k = 0; k < nt && !w.ended; k++) {
-			if (!(p[6 + k].revents & (POLLIN | POLLHUP | POLLERR)))
+			if (!(p[FIXED_FDS + k].revents & (POLLIN | POLLHUP | POLLERR)))
 				continue;
 			for (int i = 0; i < w.npanes; i++)
-				if (w.panes[i].sock == p[6 + k].fd) {
+				if (w.panes[i].sock == p[FIXED_FDS + k].fd) {
 					from_term(i);
 					break;
 				}
@@ -1713,6 +1738,11 @@ static void loop(const struct cli *c) {
 		}
 		if (p[5].revents & (POLLIN | POLLHUP | POLLERR))
 			paste_read();
+		if (p[6].revents & POLLIN) {
+			uint64_t ticks;
+			if (read(w.anim, &ticks, sizeof(ticks)) == sizeof(ticks))
+				w.tick = 1;
+		}
 		if (p[4].revents & POLLIN) {
 			uint64_t ticks;
 			if (read(w.rep, &ticks, sizeof(ticks)) == sizeof(ticks) &&
@@ -1780,7 +1810,8 @@ int win_run(const struct cli *c) {
 	render_theme(&w.r, w.theme);
 	w.blink = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 	w.rep = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
-	if (w.blink < 0 || w.rep < 0)
+	w.anim = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+	if (w.blink < 0 || w.rep < 0 || w.anim < 0)
 		perror("timerfd error");
 	if (kbd_init(&w.kbd, NULL) < 0)
 		fprintf(stderr, "frost: no xkb context\n");
@@ -1804,6 +1835,8 @@ int win_run(const struct cli *c) {
 		close(w.blink);
 	if (w.rep >= 0)
 		close(w.rep);
+	if (w.anim >= 0)
+		close(w.anim);
 	kbd_free(&w.kbd);
 	render_free(&w.r);
 	tdraw_theme_free(w.theme);

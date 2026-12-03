@@ -10,15 +10,17 @@
 #define LAYER_UNIT 64
 #define LAYER_SPAN (1024 * LAYER_UNIT)
 #define LAYER_TEXT_MAX 256
+#define SHAPE_NAME_MAX 32
 
-enum { SHAPE_RECT, SHAPE_TEXT };
+enum { SHAPE_RECT, SHAPE_TEXT, SHAPE_DRAW };
 enum { ALIGN_START, ALIGN_CENTER, ALIGN_END };
 
 struct shape {
 	int32_t x, y, w, h, radius, size;
 	uint16_t fill, fill_len, line, line_len, text, text_len;
 	uint8_t kind, above, align, valign;
-	uint16_t line_px;
+	uint16_t line_px, layer;
+	uint32_t image;
 };
 
 struct layer {

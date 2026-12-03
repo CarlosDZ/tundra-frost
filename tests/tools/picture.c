@@ -1,12 +1,16 @@
 #include "history.c"
+#include "imgshm.c"
 #include "layers.c"
 #include "line.c"
+#include "pics.c"
 #include "render.c"
 #include "screen.c"
 #include "vt.c"
 #include "width.c"
 
 #include "bdf-write.h"
+#include "png-encode.h"
+#include "toa-sample.h"
 
 #include <stdlib.h>
 
@@ -139,7 +143,8 @@ static int paint(const char *in, int cols, int rows, const char *out) {
 	                 0,
 	                 0,
 	                 0,
-	                 &placed};
+	                 &placed,
+	                 NULL};
 
 	int w = cols * r.cw, h = rows * r.ch, c_, r_;
 	uint32_t *px = calloc((size_t)w * (size_t)h, 4);
@@ -217,8 +222,9 @@ static int line_sample(const char *out) {
 	r.ox = r.oy = 0;
 	struct grid *g = &s.grid[0];
 	struct view v = {
-	    s.cols, s.rows,    g->cells,      g->map, s.x, s.y, 0, 1, CURSOR_BAR, 0,
-	    0,      s.palette, s.palette_set, NULL,   0,   0,   0, 0, NULL};
+	    s.cols, s.rows,     g->cells, g->map, s.x,       s.y,           0,
+	    1,      CURSOR_BAR, 0,        0,      s.palette, s.palette_set, NULL,
+	    0,      0,          0,        0,      NULL,      NULL};
 	tdraw_fill(cv, 0, 0, w, ROWS * r.ch,
 	           render_color(&r, &v, COLOR_DEFAULT, 0));
 	for (int y = 0; y < ROWS; y++)
@@ -234,7 +240,7 @@ static int line_sample(const char *out) {
 		struct view lv = {COLS, 1,    row,     &map,       cx < 0 ? 0 : cx,
 		                  0,    0,    cx >= 0, CURSOR_BAR, 0,
 		                  0,    NULL, NULL,    NULL,       0,
-		                  0,    0,    0,       &pill};
+		                  0,    0,    0,       &pill,      NULL};
 		r.oy = (ROWS + i) * r.ch;
 		render_row(&r, cv, &lv, 0);
 		render_cursor(&r, cv, &lv, 1, 1);
@@ -255,6 +261,28 @@ static int line_sample(const char *out) {
 	return rc || !f;
 }
 
+static int save(const char *path, const void *data, size_t len) {
+	FILE *f = fopen(path, "wb");
+	int rc = !f || fwrite(data, 1, len, f) != len;
+	if (f && fclose(f) != 0)
+		rc = 1;
+	return rc;
+}
+
+static int sample(const char *kind, const char *path) {
+	if (strcmp(kind, "toa") == 0) {
+		size_t len;
+		void *toa = toa_make(&len);
+		int rc = !toa || save(path, toa, len);
+		free(toa);
+		return rc;
+	}
+	static const uint8_t rgba[16] = {255, 0, 0,   255, 0,   255, 0,   255,
+	                                 0,   0, 255, 255, 255, 255, 255, 255};
+	uint8_t png[512];
+	return save(path, png, png_encode(png, 2, 2, rgba));
+}
+
 int main(int argc, char **argv) {
 	if (argc == 3 && strcmp(argv[1], "font") == 0)
 		return font(argv[2]);
@@ -264,8 +292,10 @@ int main(int argc, char **argv) {
 		return same(argv[2], argv[3]);
 	if (argc == 3 && strcmp(argv[1], "line") == 0)
 		return line_sample(argv[2]);
+	if (argc == 3 && (!strcmp(argv[1], "toa") || !strcmp(argv[1], "png")))
+		return sample(argv[1], argv[2]);
 	if (argc == 5 && strcmp(argv[1], "pixel") == 0)
 		return pixel(argv[2], atoi(argv[3]), atoi(argv[4]));
-	fprintf(stderr, "usage: picture font|paint|same|pixel|line ...\n");
+	fprintf(stderr, "usage: picture font|paint|same|pixel|line|toa|png ...\n");
 	return 2;
 }

@@ -47,6 +47,7 @@ struct pane {
 	struct box box;
 	uint8_t *stale[2];
 	struct opts o;
+	struct pics pics;
 };
 
 struct group {
@@ -136,6 +137,8 @@ struct win {
 	struct render r;
 	struct tdraw_theme *theme;
 	int blink, blinking, lit, tick;
+	int anim;
+	long anim_next;
 	int cur_y, cur_drawn;
 
 	struct kbd kbd;

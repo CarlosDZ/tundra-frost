@@ -251,6 +251,7 @@ void pane_drop(int i, int status) {
 		close(t->sock);
 	if (t->map)
 		munmap(t->map, t->map_size);
+	pics_free(&t->pics);
 	free(t->stale[0]);
 	free(t->stale[1]);
 	memmove(&w.panes[i], &w.panes[i + 1],
@@ -291,6 +292,7 @@ int pane_respawn(int i, char **argv, const char *cwd) {
 	if (t->map)
 		munmap(t->map, t->map_size);
 	t->map = NULL;
+	pics_free(&t->pics);
 	t->dead = t->failed = t->damage = t->closing = 0;
 	program_of(t, argv);
 	if (cwd && *cwd)
@@ -346,6 +348,19 @@ void from_term(int i) {
 		if (fd >= 0)
 			take_shm(t, fd);
 		break;
+	case MSG_IMAGE:
+	case MSG_IMAGE_GONE: {
+		uint32_t serial;
+		if ((size_t)n != sizeof(serial))
+			break;
+		memcpy(&serial, w.msg, sizeof(serial));
+		if (type == MSG_IMAGE && fd >= 0)
+			pics_take(&t->pics, serial, fd);
+		else if (type == MSG_IMAGE_GONE)
+			pics_drop(&t->pics, serial);
+		w.full |= seen;
+		break;
+	}
 	case MSG_DAMAGE:
 		if ((size_t)n == sizeof(t->seq)) {
 			memcpy(&t->seq, w.msg, sizeof(t->seq));

@@ -1,7 +1,7 @@
 name=tundra-frost
 author=CarlosDZ
-version=0.3_1
-v_date=2026-12-02
+version=0.4_0
+v_date=2026-12-03
 license=GPL-3.0-or-later
-depends=libseccomp tundra-libconf>=0.1_0 tundra-libdraw>=0.5_1
+depends=libseccomp tundra-libconf>=0.1_0 tundra-libdraw>=0.6_0 tundra-libtoa>=0.3_0
 description=Terminal of Tundra OS

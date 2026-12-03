@@ -16,11 +16,13 @@
 #include <unistd.h>
 
 #include "history.h"
+#include "images.h"
 #include "proto.h"
 #include "pty.h"
 #include "sandbox.h"
 #include "screen.h"
 #include "shm.h"
+#include "unpack.h"
 
 #define HISTORY_BYTES (32u << 20)
 #define INPUT_MAX (16u << 20)
@@ -42,6 +44,9 @@ static struct term {
 	int master, win, sig;
 	pid_t pid;
 	struct mapping cur;
+	struct images img;
+	uint16_t shown[SHM_SHAPES];
+	int nshown;
 	int waiting, changed, full, synced;
 	uint8_t *inq;
 	size_t inq_len, inq_cap;
@@ -129,6 +134,68 @@ static void on_scrollout(void *ctx, const struct cell *c, int cols,
 	hist_push(&t.hist, c, cols, flags);
 }
 static void on_seal(void *ctx) { (void)ctx, hist_seal(&t.hist); }
+
+static int image_make(void *ctx, const uint8_t *data, size_t len,
+                      uint32_t serial, size_t *bytes) {
+	(void)ctx;
+	size_t size;
+	uint8_t *blob = unpack(data, len, serial, &size);
+	if (!blob)
+		return -1;
+	int fd = memfd_create("frost-image", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+	size_t done = 0;
+	while (fd >= 0 && done < size) {
+		ssize_t k = write(fd, blob + done, size - done);
+		if (k < 0 && errno == EINTR)
+			continue;
+		if (k <= 0)
+			break;
+		done += (size_t)k;
+	}
+	free(blob);
+	if (fd >= 0 && (done < size || fcntl(fd, F_ADD_SEALS,
+	                                     F_SEAL_SHRINK | F_SEAL_GROW |
+	                                         F_SEAL_WRITE | F_SEAL_SEAL) < 0)) {
+		close(fd);
+		fd = -1;
+	}
+	*bytes = size;
+	return fd;
+}
+
+static void image_sent(void *ctx, uint32_t serial, int fd) {
+	(void)ctx;
+	if (t.win >= 0 &&
+	    msg_send(t.win, MSG_IMAGE, &serial, sizeof(serial), fd) < 0) {
+		close(t.win);
+		t.win = -1;
+	}
+}
+
+static void image_gone(void *ctx, uint32_t serial, int fd) {
+	(void)ctx;
+	close(fd);
+	to_window(MSG_IMAGE_GONE, &serial, sizeof(serial));
+	t.changed = 1;
+}
+
+static int image_refs(void *ctx, uint16_t id) {
+	(void)ctx;
+	for (int i = 0; i < t.nshown; i++)
+		if (t.shown[i] == id)
+			return REF_SHOWN;
+	for (int k = 0; k < 3; k++)
+		for (int i = 0; i < t.scr.ly[k].nshape; i++)
+			if (t.scr.ly[k].s[i].kind == SHAPE_DRAW &&
+			    t.scr.ly[k].s[i].image == id)
+				return REF_USED;
+	return REF_NONE;
+}
+
+static void on_image(void *ctx, const char *apc, size_t len) {
+	(void)ctx;
+	images_apc(&t.img, apc, len);
+}
 static void on_clear(void *ctx) {
 	(void)ctx, hist_clear(&t.hist);
 	t.offset = 0;
@@ -216,6 +283,13 @@ static void publish(int all) {
 	if (shown)
 		layers_place_old(&s->ly[2], s->scrolled - (uint32_t)t.offset, shown,
 		                 placed);
+	t.nshown = 0;
+	for (int i = 0; i < placed->n; i++)
+		if (placed->s[i].kind == SHAPE_DRAW) {
+			t.shown[t.nshown++] = (uint16_t)placed->s[i].image;
+			placed->s[i].image =
+			    images_serial(&t.img, (uint16_t)placed->s[i].image);
+		}
 	h->x = (uint16_t)s->x, h->y = (uint16_t)(s->y + shown);
 	h->alt = (uint8_t)s->alt, h->pending = (uint8_t)s->pending;
 	h->cursor_visible = (uint8_t)(s->cursor_visible && s->y + shown < s->rows);
@@ -501,6 +575,7 @@ static void accept_one(void) {
 			resize((struct msg_resize *)t.buf);
 		if (t.scr.cols == cols && t.scr.rows == rows)
 			send_shm();
+		images_resend(&t.img);
 		if (t.win >= 0)
 			send_info(t.win);
 		t.waiting = 0;
@@ -575,7 +650,12 @@ int main(int argc, char **argv) {
 	                                 .notify = on_notify,
 	                                 .scrollout = on_scrollout,
 	                                 .clear_history = on_clear,
-	                                 .seal = on_seal};
+	                                 .seal = on_seal,
+	                                 .image = on_image};
+	t.img.ops = (struct images_ops){.make = image_make,
+	                                .sent = image_sent,
+	                                .gone = image_gone,
+	                                .refs = image_refs};
 	t.master = pty_spawn(cmd, cols, rows, &t.pid);
 	if (t.master < 0)
 		return 1;

@@ -106,6 +106,7 @@ ESC _ frost clear ESC \
 |-------|-----------|---------|
 | `rect` | x, y, width, height | `radius R`, `fill COLOUR`, `line COLOUR PIXELS` |
 | `text` | x, y, text with `%XX` for spaces, `;` and `%` | `size S`, `color COLOUR`, `align left\|center\|right`, `valign top\|middle\|bottom` |
+| `draw` | image number, x, y, width, height | `anim NAME` |
 
 Positions and sizes are in cells from the anchor, with decimals; `radius` is
 in cell widths and `size` in cell heights. A colour is `#rrggbb`, `#rrggbbaa`,
@@ -114,6 +115,32 @@ in cell widths and `size` in cell heights. A colour is `#rrggbb`, `#rrggbbaa`,
 number replaces a layer. Each screen holds up to 16 layers and 128 shapes, and
 the history as many, dropping its oldest; a command that would pass them, or has
 anything wrong, is ignored whole.
+
+### Drawings and images
+
+A program uploads a `.toa` drawing, a PNG or a JPEG once under a number from 1
+to 65535, in base64, and then places it in any layer with `draw`:
+
+```
+ESC _ frost image 7 part BASE64 ESC \
+ESC _ frost image 7 data BASE64 ESC \
+ESC _ frost layer 3 above; draw 7 0 0 8 4 anim walk ESC \
+ESC _ frost image 7 drop ESC \
+```
+
+`part` adds a piece of the file and `data` adds the last one; each piece is
+base64 on its own, and a sequence holds up to 128 KB. frost-term decodes the
+file in its sandbox. `draw` fits it whole, centred, in the cells given: a
+drawing at the largest whole scale that fits, with the colours of the theme and
+of the terminal; an image scaled smoothly. `anim` plays an animation of the
+drawing, from its first frame, while it is in view; placing it again with
+another name changes it, and without one it shows its base.
+
+Numbers belong to each pane. The same number replaces the image, and `drop`
+lets it go. A pane holds up to 64 images and 64 MB of decoded pixels; past
+that, a new one lets go the oldest no layer uses, then the oldest out of view,
+and is refused if what is in view leaves it no room. `toa show` of
+tundra-libtoa sends a file this way.
 
 ## Terminal type and ssh
 
@@ -131,7 +158,8 @@ host with a `SetEnv` of its own needs `TERM=xterm-256color` in it.
   X11 locale data.
 - tic, of ncurses, to build the terminfo.
 - tundra-libconf, which reads the configuration.
-- tundra-libdraw, which paints the screen and reads the fonts and the theme.
+- tundra-libdraw, which paints the screen and reads the fonts and the theme,
+  and tundra-libtoa: frost-term decodes drawings and images with them.
   Built checkouts of tundra-libconf, tundra-libtoa and tundra-libdraw next to
   this one, or where `CONF_DEV`, `TOA_DEV` and `DRAW_DEV` say, are used
   instead of the installed ones.

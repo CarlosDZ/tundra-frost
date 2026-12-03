@@ -159,6 +159,42 @@ static void test_history(void) {
 	apc("frost clear", 0, 0);
 }
 
+static void test_draw(void) {
+	layers_reset(&ly);
+	CHECK(apc("frost layer 3 above; draw 7 0 0 8 4 anim blink", 2, 1) == 1 &&
+	          ly.n == 1 && ly.nshape == 1,
+	      "a layer with a drawing is kept");
+	const struct shape *d = &ly.s[0];
+	CHECK(d->kind == SHAPE_DRAW && d->image == 7 && d->w == 8 * LAYER_UNIT &&
+	          d->h == 4 * LAYER_UNIT && pooled(d->text, d->text_len, "blink"),
+	      "with its number, its cells and its animation by name");
+	CHECK(ly.l[0].top == 0 && ly.l[0].bottom == 3, "over the rows it covers");
+	static struct shm_layers out;
+	uint16_t map[6] = {0, 1, 2, 3, 4, 5};
+	layers_place(&ly, map, 6, 0, &out);
+	CHECK(out.n == 1 && out.s[0].layer == 3 && out.s[0].x == LAYER_UNIT &&
+	          out.s[0].y == 2 * LAYER_UNIT && out.s[0].image == 7,
+	      "placed at its cell, with the id of its layer");
+	static const char *const wrong[] = {
+	    "frost layer 4 above; draw 0 0 0 1 1",
+	    "frost layer 4 above; draw 65536 0 0 1 1",
+	    "frost layer 4 above; draw x 0 0 1 1",
+	    "frost layer 4 above; draw 7 0 0 0 1",
+	    "frost layer 4 above; draw 7 0 0 1",
+	    "frost layer 4 above; draw 7 0 0 1 1 anim",
+	    "frost layer 4 above; draw 7 0 0 1 1 anim a anim b",
+	    "frost layer 4 above; draw 7 0 0 1 1 fill red",
+	    "frost layer 4 above; draw 7 0 0 1 1 anim "
+	    "abcdefghijklmnopqrstuvwxyz012345",
+	};
+	int kept = 0;
+	for (size_t i = 0; i < sizeof(wrong) / sizeof(wrong[0]); i++)
+		kept += apc(wrong[i], 0, 0) != 1 || ly.n != 1;
+	CHECK(kept == 0,
+	      "a drawing without a number or a size, or with a wrong option, "
+	      "is refused");
+}
+
 int main(void) {
 	test_shapes();
 	test_wrong();
@@ -166,5 +202,6 @@ int main(void) {
 	test_limits();
 	test_place();
 	test_history();
+	test_draw();
 	return test_summary();
 }

@@ -1,15 +1,21 @@
 #include "history.c"
+#include "imgshm.c"
 #include "layers.c"
+#include "pics.c"
 #include "render.c"
 #include "screen.c"
 #include "test.h"
+#include "toa-sample.h"
+#include "unpack.c"
 #include "vt.c"
 #include "width.c"
 
 #include "bdf-write.h"
 
 #include <stdlib.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #define W 46
 #define H 46
@@ -30,6 +36,7 @@ static struct render r;
 static struct scr s;
 static struct view v;
 static struct shm_layers placed;
+static struct pics pics;
 
 static void write_file(const char *name, const char *text) {
 	char p[512];
@@ -86,7 +93,8 @@ static void start(const char *seq) {
 	                  0,
 	                  0,
 	                  0,
-	                  &placed};
+	                  &placed,
+	                  &pics};
 	memset(px, 0, sizeof(px));
 }
 
@@ -229,6 +237,36 @@ static void test_cursor(void) {
 	CHECK(pix(0, 0, 0, 5) == 0, "a hidden cursor is not painted");
 }
 
+static void test_draw(void) {
+	size_t len, size;
+	void *toa = toa_make(&len);
+	uint8_t *b = toa ? unpack(toa, len, 42, &size) : NULL;
+	int fd = memfd_create("t", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+	CHECK(b && fd >= 0 && write(fd, b, size) == (ssize_t)size &&
+	          fcntl(fd, F_ADD_SEALS,
+	                F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE) == 0 &&
+	          pics_take(&pics, 42, fd) == 0,
+	      "the window takes a drawing");
+	close(fd);
+	free(b);
+	free(toa);
+	start("\033_frost layer 1 below; draw 3 0 0 2 1\033\\");
+	CHECK(placed.n == 1 && placed.s[0].kind == SHAPE_DRAW, "a layer draws it");
+	placed.s[0].image = 42;
+	render_row(&r, cv, &v, 0);
+	CHECK(pix(0, 0, 0, 4) == 0xff3366cc && pix(0, 0, 3, 7) == 0xff3366cc &&
+	          pix(1, 0, 4, 4) == 0xffff9900 && pix(0, 0, 4, 4) == BLACK &&
+	          pix(0, 0, 4, 8) == 0xff3366cc && pix(0, 0, 0, 3) == BLACK,
+	      "at the largest whole scale in its cells, centered, with the "
+	      "colors of the theme");
+	placed.s[0].image = 43;
+	memset(px, 0, sizeof(px));
+	render_row(&r, cv, &v, 0);
+	CHECK(pix(0, 0, 0, 4) == BLACK,
+	      "an image the window does not have is not drawn");
+	pics_free(&pics);
+}
+
 int main(void) {
 	setup();
 	if (render_init(&r, 16) < 0) {
@@ -239,12 +277,13 @@ int main(void) {
 	const char *err;
 	if (t && tdraw_theme_load(t, &err) >= 0)
 		render_theme(&r, t);
-	tdraw_theme_free(t);
 	test_layout();
 	test_colors();
 	test_cells();
 	test_cursor();
+	test_draw();
 	render_free(&r);
+	tdraw_theme_free(t);
 	scr_free(&s);
 	tdraw_canvas_free(cv);
 	return test_summary();

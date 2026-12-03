@@ -100,6 +100,7 @@ struct scr_hooks {
 	                  uint8_t flags);
 	void (*clear_history)(void *ctx);
 	void (*seal)(void *ctx);
+	void (*image)(void *ctx, const char *apc, size_t len);
 };
 
 struct scr {
