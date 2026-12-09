@@ -1303,7 +1303,7 @@ static void osc(struct scr *s, const uint8_t *str, size_t len) {
 	}
 	case 9:
 		if (!(n >= 2 && p[0] == '4' && p[1] == ';') && s->hooks.notify)
-			s->hooks.notify(s->ctx, p, n);
+			s->hooks.notify(s->ctx, num, p, n);
 		break;
 	case 10:
 	case 11:
@@ -1332,7 +1332,7 @@ static void osc(struct scr *s, const uint8_t *str, size_t len) {
 	case 99:
 	case 777:
 		if (s->hooks.notify)
-			s->hooks.notify(s->ctx, p, n);
+			s->hooks.notify(s->ctx, num, p, n);
 		break;
 	case 104:
 		if (n == 0)

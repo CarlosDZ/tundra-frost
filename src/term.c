@@ -17,6 +17,7 @@
 
 #include "history.h"
 #include "images.h"
+#include "notice.h"
 #include "proto.h"
 #include "pty.h"
 #include "sandbox.h"
@@ -59,6 +60,7 @@ static struct term {
 	char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
 	char leaf[16];
 	char name[TERM_NAME_MAX];
+	struct notice_parts parts;
 	char buf[MSG_MAX];
 } t;
 
@@ -118,9 +120,11 @@ static void on_clipboard(void *ctx, const char *b64, size_t len) {
 	(void)ctx;
 	to_window(MSG_CLIPBOARD, b64, len);
 }
-static void on_notify(void *ctx, const char *text, size_t len) {
+static void on_notify(void *ctx, unsigned num, const char *text, size_t len) {
+	struct notice n;
 	(void)ctx;
-	to_window(MSG_NOTIFY, text, len);
+	if (notice_osc(&t.parts, num, text, len, &n))
+		to_window(MSG_NOTIFY, &n, sizeof(n));
 }
 static void on_cwd(void *ctx, const char *uri, size_t len) {
 	(void)ctx;

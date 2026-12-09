@@ -38,6 +38,7 @@ struct pane {
 	size_t map_size;
 	uint32_t seq;
 	int damage, closing, marked, dead, failed;
+	uint64_t notified;
 	unsigned id;
 	unsigned group;
 	unsigned number;
@@ -160,6 +161,7 @@ void open_url(const char *url);
 void cut_copy(char *dst, size_t size, const char *src);
 
 int group_index(unsigned id);
+uint64_t now_ms(void);
 int pane_index(unsigned id);
 int group_panes(int gi, int *out);
 int group_focus(int gi);

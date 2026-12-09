@@ -21,6 +21,7 @@ export WLR_BACKENDS=headless
 export WLR_RENDERER=pixman
 export WLR_LIBINPUT_NO_DEVICES=1
 export FROST_TEST_TERM=$term
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$WORK/bus
 fail=0
 others=
 
@@ -649,5 +650,22 @@ d=$(frames_of)
 check "$([ $((b - a)) -ge 5 ] && echo plays):$((d - c))" "plays:0" \
 	"an animation plays while it is in view, and stops when it goes"
 wait_end $win
+
+if command -v dbus-daemon >/dev/null; then
+	dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --fork \
+		--print-pid >"$WORK/dbus.pid"
+	build/test/tools/notify serve 2 "$WORK/notify.ready" >"$WORK/notices" &
+	serve=$!
+	wait_file "$WORK/notify.ready"
+	$frost --app-id notices sh -c \
+		"printf '\\007\\033]99;o=invisible;no\\033\\\\\\033]99;u=2;hello\\033\\\\'; sleep 1.2; printf '\\033]9;done\\007'; sleep 0.5"
+	wait $serve
+	check "$(cat "$WORK/notices")" "frost|0|frost · tab 1|hello|urgency=2 x-tundra-weight=0 x-tundra-color=accent|-1
+frost|0|frost · tab 1|done|urgency=1|-1" \
+		"the notices of a program go to flare: the urgent one calm and with the least weight"
+	check "$(grep -c 'bell\|no|' "$WORK/notices")" 0 \
+		"a bell or a notice for when it is not seen, in the tab in view, are not sent"
+	kill "$(cat "$WORK/dbus.pid")"
+fi
 
 finish

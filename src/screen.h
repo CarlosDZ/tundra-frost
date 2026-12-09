@@ -95,7 +95,7 @@ struct scr_hooks {
 	void (*title)(void *ctx, const char *title);
 	void (*cwd)(void *ctx, const char *uri, size_t len);
 	void (*clipboard)(void *ctx, const char *b64, size_t len);
-	void (*notify)(void *ctx, const char *text, size_t len);
+	void (*notify)(void *ctx, unsigned num, const char *text, size_t len);
 	void (*scrollout)(void *ctx, const struct cell *cells, int cols,
 	                  uint8_t flags);
 	void (*clear_history)(void *ctx);

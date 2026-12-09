@@ -51,6 +51,15 @@ while it is open.
 | `attach N`, `attach name` | Brings a terminal into a new tab |
 | `size N` | Changes the size of the letters of the window |
 
+## Notices
+
+The notices of programs (OSC 9, OSC 777 `notify`, OSC 99) go to flare by
+D-Bus as `frost · tab N`, at most one a second for each pane; the bell too,
+when its tab is not in view. OSC 99 with `u=2` goes as critical with the least
+weight and the color `accent`: it is shown high because something waits for an
+answer, not because something went wrong. `o=unfocused` and `o=invisible` keep
+a notice for when the window has no focus or the tab is not in view.
+
 ## tmux adapter
 
 Inside frost, `TMUX` and `TMUX_PANE` are set and `tmux` is the adapter of frost,

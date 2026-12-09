@@ -10,8 +10,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "base64.h"
+#include "bus.h"
 #include "links.h"
-#include "paste.h"
+#include "notice.h"
 #include "shm.h"
 #include "winint.h"
 
@@ -333,6 +335,21 @@ static void ended(int i, int failed) {
 	pane_drop(i, t->closing || !failed ? 0 : 1);
 }
 
+static void tell(struct pane *t, const struct notice *n) {
+	char summary[NOTICE_SUMMARY], body[NOTICE_TEXT];
+	if (!notice_due(&t->notified, now_ms()))
+		return;
+	notice_text(n, (unsigned)group_index(t->group) + 1, summary, body);
+	bus_notify(summary, body, n->urgent);
+}
+
+static void mark(struct pane *t, int seen) {
+	if (seen)
+		return;
+	t->marked = 1;
+	w.full |= line_shown();
+}
+
 void from_term(int i) {
 	struct pane *t = &w.panes[i];
 	uint32_t type;
@@ -409,12 +426,25 @@ void from_term(int i) {
 		break;
 	}
 	case MSG_BELL:
-	case MSG_NOTIFY:
-		if (!seen) {
-			t->marked = 1;
-			w.full |= line_shown();
+		if (!seen && !t->marked) {
+			struct notice b = {.body = "bell"};
+			tell(t, &b);
 		}
+		mark(t, seen);
 		break;
+	case MSG_NOTIFY: {
+		struct notice nt;
+		if ((size_t)n != sizeof(nt))
+			break;
+		memcpy(&nt, w.msg, sizeof(nt));
+		nt.title[sizeof(nt.title) - 1] = nt.body[sizeof(nt.body) - 1] = '\0';
+		nt.urgent = nt.urgent != 0;
+		if (nt.when == NOTICE_ALWAYS || !seen ||
+		    (nt.when == NOTICE_UNFOCUSED && !w.focused))
+			tell(t, &nt);
+		mark(t, seen);
+		break;
+	}
 	case MSG_BUSY:
 		say(1, "terminal %u has a window", t->number);
 		w.line_open = 1;

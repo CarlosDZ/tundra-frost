@@ -21,6 +21,7 @@
 #include <wayland-client.h>
 #include <wayland-cursor.h>
 
+#include "bus.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "kbd.h"
 #include "line.h"
@@ -278,7 +279,7 @@ static void anim_arm(long ms) {
 	timerfd_settime(w.anim, 0, &t, NULL);
 }
 
-static uint64_t now_ms(void) {
+uint64_t now_ms(void) {
 	struct timespec ts;
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	return (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
@@ -1673,7 +1674,7 @@ static void close_window(void) {
 	wl_display_disconnect(w.dpy);
 }
 
-#define FIXED_FDS 7
+#define FIXED_FDS 8
 
 static void loop(const struct cli *c) {
 	const char *err;
@@ -1692,7 +1693,8 @@ static void loop(const struct cli *c) {
 		    {w.blink, POLLIN, 0},
 		    {w.rep, POLLIN, 0},
 		    {w.paste_fd, POLLIN, 0},
-		    {w.anim, POLLIN, 0}};
+		    {w.anim, POLLIN, 0},
+		    {bus_fd(), bus_events(), 0}};
 		int nt = w.npanes;
 		for (int i = 0; i < nt; i++)
 			p[FIXED_FDS + i] = (struct pollfd){w.panes[i].sock, POLLIN, 0};
@@ -1751,6 +1753,8 @@ static void loop(const struct cli *c) {
 		}
 		if ((p[1].revents & POLLIN) && !w.ended)
 			tmux_accept();
+		if (p[7].revents)
+			bus_process();
 		draw();
 	}
 }
@@ -1815,6 +1819,7 @@ int win_run(const struct cli *c) {
 		perror("timerfd error");
 	if (kbd_init(&w.kbd, NULL) < 0)
 		fprintf(stderr, "frost: no xkb context\n");
+	bus_open();
 	if (open_window(c) == 0) {
 		tmux_listen();
 		loop(c);
@@ -1840,5 +1845,6 @@ int win_run(const struct cli *c) {
 	kbd_free(&w.kbd);
 	render_free(&w.r);
 	tdraw_theme_free(w.theme);
+	bus_close();
 	return w.status;
 }

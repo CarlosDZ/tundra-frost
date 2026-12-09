@@ -10,7 +10,7 @@ TUNDRA_DEFS = -D_GNU_SOURCE -DTUNDRA_FROST_VERSION=\"$(VERSION)\" \
               -DTUNDRA_FROST_SYSCONF=\"$(SYSCONFDIR)/tundra/frost\"
 TUNDRA_INC  = -Isrc -I$(PROTO)
 TUNDRA_TERM_LIBS = -lseccomp -ltundra-draw -ltundra-toa
-TUNDRA_WL_PKGS = wayland-client wayland-cursor xkbcommon
+TUNDRA_WL_PKGS = wayland-client wayland-cursor xkbcommon libsystemd
 TUNDRA_WL_CFLAGS = $(shell $(PKG_CONFIG) --cflags $(TUNDRA_WL_PKGS))
 TUNDRA_LIBS = -ltundra-draw -ltundra-toa -ltundra-conf $(shell $(PKG_CONFIG) --libs $(TUNDRA_WL_PKGS))
 
@@ -43,7 +43,7 @@ DEPS = $(OBJS:.o=.d)
 WIN_SRCS  = src/main.c src/win.c src/render.c src/keys.c src/kbd.c \
             src/mouse.c src/paste.c src/select.c src/links.c src/line.c \
             src/panes.c src/mosaic.c src/tmuxcmd.c src/tmuxsrv.c src/config.c \
-            src/pics.c
+            src/pics.c src/bus.c
 TERM_SRCS = src/term.c src/sandbox.c src/images.c src/unpack.c
 
 PROTO = $(BUILD)/protocols

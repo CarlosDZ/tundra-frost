@@ -1,3 +1,4 @@
+#include "base64.c"
 #include "paste.c"
 #include "test.h"
 
