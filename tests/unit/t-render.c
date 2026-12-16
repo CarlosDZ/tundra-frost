@@ -342,6 +342,32 @@ static void test_scale(void) {
 	pics_free(&pics);
 }
 
+static void test_far(void) {
+	struct img_head h;
+	struct img_layout l;
+	img_canvas(2048, 1, 51, &h, &l);
+	uint8_t *b = calloc(1, l.size);
+	memcpy(b, &h, sizeof(h));
+	struct img_color *pal = (struct img_color *)(b + l.palettes);
+	pal[1] = (struct img_color){IMG_FIXED, 255, 0xff, 0, 0, 0, 0};
+	pal[2] = (struct img_color){IMG_TERMINAL, 255, 0, 0, 0, 0, 4};
+	memset(b + l.planes, 1, 2048);
+	b[l.planes + 2047] = 2;
+	int fd = give(b, l.size);
+	CHECK(pics_take(&pics, 51, fd) == 0, "the window takes a wide canvas");
+	close(fd);
+	free(b);
+	start("\033_frost layer 1 below; draw 3 0 0 2 1 scale 255 at -65248.125 "
+	      "0\033\\");
+	for (int i = 0; i < placed.n; i++)
+		if (placed.s[i].kind == SHAPE_DRAW)
+			placed.s[i].image = 51;
+	render_row(&r, cv, &v, 0);
+	CHECK(pix(0, 0, 0, 0) == BLUE && pix(1, 0, 7, 15) == BLUE,
+	      "a drawing placed thousands of cells away shows its far end");
+	pics_free(&pics);
+}
+
 int main(void) {
 	setup();
 	if (render_init(&r, 16) < 0) {
@@ -358,6 +384,7 @@ int main(void) {
 	test_cursor();
 	test_draw();
 	test_scale();
+	test_far();
 	render_free(&r);
 	tdraw_theme_free(t);
 	scr_free(&s);

@@ -206,6 +206,12 @@ static void test_scale(void) {
 	CHECK(d->scale == 3 * LAYER_UNIT && d->at_x == -96 &&
 	          d->at_y == 2 * LAYER_UNIT && d->fade == 127,
 	      "kept in cell units, the opacity as how much it fades");
+	CHECK(apc("frost layer 3 above; draw 7 0 0 8 4 scale 64 at -16000.5 "
+	          "522240",
+	          0, 0) == 1 &&
+	          ly.s[0].at_x == -16000 * LAYER_UNIT - 32 &&
+	          ly.s[0].at_y == 522240 * LAYER_UNIT,
+	      "a drawing sits as far from its cells as it is big");
 	apc("frost layer 3 above; draw 7 0 0 8 4 scale 0.25", 0, 0);
 	CHECK(ly.s[0].scale == LAYER_UNIT / 4 && !ly.s[0].at_x && !ly.s[0].fade,
 	      "less than one shrinks it, and without the rest it sits at the "
@@ -221,6 +227,9 @@ static void test_scale(void) {
 	    "frost layer 4 above; draw 7 0 0 1 1 at 1 1",
 	    "frost layer 4 above; draw 7 0 0 1 1 scale 2 at 1",
 	    "frost layer 4 above; draw 7 0 0 1 1 scale 2 at 1 x",
+	    "frost layer 4 above; draw 7 0 0 1 1 scale 2 at 522241 0",
+	    "frost layer 4 above; draw 7 0 0 1 1 scale 2 at 0 -522240.1",
+	    "frost layer 4 above; draw 7 1025 0 1 1",
 	    "frost layer 4 above; draw 7 0 0 1 1 alpha 256",
 	    "frost layer 4 above; draw 7 0 0 1 1 alpha -1",
 	    "frost layer 4 above; draw 7 0 0 1 1 alpha 9 alpha 9",
@@ -230,7 +239,8 @@ static void test_scale(void) {
 		kept += apc(wrong[i], 0, 0) != 1 || ly.n != 1;
 	CHECK(kept == 0,
 	      "a scale of zero, a fraction above one, past 255, twice, a place "
-	      "without a scale or an opacity out of 0 to 255 is refused");
+	      "without a scale or past 2048 by 255 cells, a box past 1024 cells "
+	      "or an opacity out of 0 to 255 is refused");
 }
 
 static void test_interface(void) {

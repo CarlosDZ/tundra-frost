@@ -34,14 +34,14 @@ static int ly_is(const struct tok *t, const char *w) {
 	return t->n == n && !memcmp(t->p, w, n);
 }
 
-static int ly_number(const struct tok *t, int32_t *out) {
+static int ly_number_to(const struct tok *t, long span, int32_t *out) {
 	size_t i = 0;
 	int neg = 0, digits = 0;
 	long whole = 0, frac = 0, scale = 1;
 	if (i < t->n && t->p[i] == '-')
 		neg = 1, i++;
 	for (; i < t->n && t->p[i] >= '0' && t->p[i] <= '9'; i++, digits++)
-		if ((whole = whole * 10 + (t->p[i] - '0')) > 1024)
+		if ((whole = whole * 10 + (t->p[i] - '0')) > span / LAYER_UNIT)
 			return -1;
 	if (i < t->n && t->p[i] == '.')
 		for (i++; i < t->n && t->p[i] >= '0' && t->p[i] <= '9'; i++, digits++)
@@ -50,10 +50,14 @@ static int ly_number(const struct tok *t, int32_t *out) {
 	if (i != t->n || !digits)
 		return -1;
 	long v = whole * LAYER_UNIT + (frac * LAYER_UNIT + scale / 2) / scale;
-	if (v > LAYER_SPAN)
+	if (v > span)
 		return -1;
 	*out = (int32_t)(neg ? -v : v);
 	return 0;
+}
+
+static int ly_number(const struct tok *t, int32_t *out) {
+	return ly_number_to(t, LAYER_SPAN, out);
 }
 
 static int ly_integer(const struct tok *t, long lo, long hi, long *out) {
@@ -187,8 +191,10 @@ static int ly_draw_option(struct build *b, struct shape *s, const struct tok *t,
 	}
 	if (ly_is(t, "at")) {
 		struct tok y;
-		return ly_once(b, OPT_AT) < 0 || ly_number(a, &s->at_x) < 0 ||
-		               !ly_next(p, end, &y) || ly_number(&y, &s->at_y) < 0
+		return ly_once(b, OPT_AT) < 0 ||
+		               ly_number_to(a, LAYER_AT_SPAN, &s->at_x) < 0 ||
+		               !ly_next(p, end, &y) ||
+		               ly_number_to(&y, LAYER_AT_SPAN, &s->at_y) < 0
 		           ? -1
 		           : 0;
 	}
