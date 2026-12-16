@@ -7,10 +7,13 @@ struct tok {
 	size_t n;
 };
 
+enum { OPT_ANIM = 1, OPT_SCALE = 2, OPT_AT = 4, OPT_ALPHA = 8 };
+
 struct build {
 	struct layer l;
 	struct shape s[SHAPE_MAX];
 	int ns, pool;
+	unsigned seen;
 	char text[LAYER_POOL];
 };
 
@@ -154,6 +157,44 @@ static int ly_choice(const struct tok *t, const char *a, const char *b,
 	return 0;
 }
 
+static int ly_once(struct build *b, unsigned opt) {
+	if (b->seen & opt)
+		return -1;
+	b->seen |= opt;
+	return 0;
+}
+
+static int ly_draw_option(struct build *b, struct shape *s, const struct tok *t,
+                          const struct tok *a, const char **p,
+                          const char *end) {
+	long v;
+	if (ly_is(t, "anim"))
+		return ly_once(b, OPT_ANIM) < 0 ? -1
+		                                : ly_name(b, a, &s->text, &s->text_len);
+	if (ly_is(t, "scale")) {
+		int32_t sc;
+		if (ly_once(b, OPT_SCALE) < 0 || ly_number(a, &sc) < 0 || sc < 1 ||
+		    sc > SHAPE_SCALE_MAX || (sc > LAYER_UNIT && sc % LAYER_UNIT))
+			return -1;
+		s->scale = (uint16_t)sc;
+		return 0;
+	}
+	if (ly_is(t, "alpha")) {
+		if (ly_once(b, OPT_ALPHA) < 0 || ly_integer(a, 0, 255, &v) < 0)
+			return -1;
+		s->fade = (uint8_t)(255 - v);
+		return 0;
+	}
+	if (ly_is(t, "at")) {
+		struct tok y;
+		return ly_once(b, OPT_AT) < 0 || ly_number(a, &s->at_x) < 0 ||
+		               !ly_next(p, end, &y) || ly_number(&y, &s->at_y) < 0
+		           ? -1
+		           : 0;
+	}
+	return -1;
+}
+
 static int ly_option(struct build *b, struct shape *s, const struct tok *t,
                      const char **p, const char *end) {
 	struct tok a;
@@ -162,9 +203,7 @@ static int ly_option(struct build *b, struct shape *s, const struct tok *t,
 	if (!ly_next(p, end, &a))
 		return -1;
 	if (s->kind == SHAPE_DRAW)
-		return ly_is(t, "anim") && !s->text_len
-		           ? ly_name(b, &a, &s->text, &s->text_len)
-		           : -1;
+		return ly_draw_option(b, s, t, &a, p, end);
 	if (rect && ly_is(t, "radius"))
 		return ly_number(&a, &s->radius) < 0 || s->radius < 0 ? -1 : 0;
 	if (rect && ly_is(t, "fill"))
@@ -250,9 +289,12 @@ static int ly_shape(struct build *b, const char *p, const char *end) {
 	           ly_text(b, &t, &s->text, &s->text_len) < 0) {
 		return -1;
 	}
+	b->seen = 0;
 	while (ly_next(&p, end, &t))
 		if (ly_option(b, s, &t, &p, end) < 0)
 			return -1;
+	if ((b->seen & OPT_AT) && !(b->seen & OPT_SCALE))
+		return -1;
 	if (s->kind == SHAPE_TEXT && !s->fill_len &&
 	    ly_keep(b, "text", 4, &s->fill, &s->fill_len) < 0)
 		return -1;

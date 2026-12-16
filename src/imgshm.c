@@ -11,15 +11,19 @@ int img_layout(const struct img_head *h, struct img_layout *l) {
 	if (h->kind == IMG_PIXELS &&
 	    (h->nframes != 1 || h->nanims || h->names_len || h->npal))
 		return -1;
-	if (h->kind == IMG_INDEX &&
+	if (h->kind != IMG_PIXELS &&
 	    (h->w > IMG_INDEX_SIDE_MAX || h->h > IMG_INDEX_SIDE_MAX ||
 	     h->npal < 1 || h->npal > IMG_PALETTE))
 		return -1;
-	if (h->kind != IMG_PIXELS && h->kind != IMG_INDEX)
+	if (h->kind == IMG_CANVAS &&
+	    (h->nframes != 1 || h->nanims || h->names_len != IMG_CANVAS_NAMES ||
+	     h->npal != IMG_PALETTE))
+		return -1;
+	if (h->kind != IMG_PIXELS && h->kind != IMG_INDEX && h->kind != IMG_CANVAS)
 		return -1;
 	if (h->names_len > 65535 || h->nanims > 255)
 		return -1;
-	uint64_t index = h->kind == IMG_INDEX;
+	uint64_t index = h->kind != IMG_PIXELS;
 	uint64_t plane = (uint64_t)h->w * h->h * (index ? 1 : 4);
 	uint64_t at = up8(sizeof(struct img_head));
 	l->anims = (size_t)at;
@@ -56,4 +60,19 @@ int img_check(const uint8_t *p, size_t size, struct img_head *h,
 			return -1;
 	}
 	return 0;
+}
+
+size_t img_edit_len(const struct img_edit *e) {
+	size_t n = e->kind == EDIT_ZONE ? (size_t)e->w * e->h
+	           : e->kind == EDIT_COLORS
+	               ? (size_t)e->w * sizeof(struct img_named)
+	               : 0;
+	return (size_t)up8(n);
+}
+
+int img_canvas(uint16_t w, uint16_t h, uint32_t serial, struct img_head *hd,
+               struct img_layout *l) {
+	*hd = (struct img_head){IMG_MAGIC, serial, IMG_CANVAS,       w,          h,
+	                        0,         1,      IMG_CANVAS_NAMES, IMG_PALETTE};
+	return img_layout(hd, l);
 }

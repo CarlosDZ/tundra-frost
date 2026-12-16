@@ -139,13 +139,7 @@ static void on_scrollout(void *ctx, const struct cell *c, int cols,
 }
 static void on_seal(void *ctx) { (void)ctx, hist_seal(&t.hist); }
 
-static int image_make(void *ctx, const uint8_t *data, size_t len,
-                      uint32_t serial, size_t *bytes) {
-	(void)ctx;
-	size_t size;
-	uint8_t *blob = unpack(data, len, serial, &size);
-	if (!blob)
-		return -1;
+static int seal(const uint8_t *blob, size_t size) {
 	int fd = memfd_create("frost-image", MFD_CLOEXEC | MFD_ALLOW_SEALING);
 	size_t done = 0;
 	while (fd >= 0 && done < size) {
@@ -156,13 +150,24 @@ static int image_make(void *ctx, const uint8_t *data, size_t len,
 			break;
 		done += (size_t)k;
 	}
-	free(blob);
 	if (fd >= 0 && (done < size || fcntl(fd, F_ADD_SEALS,
 	                                     F_SEAL_SHRINK | F_SEAL_GROW |
 	                                         F_SEAL_WRITE | F_SEAL_SEAL) < 0)) {
 		close(fd);
 		fd = -1;
 	}
+	return fd;
+}
+
+static int image_make(void *ctx, const uint8_t *data, size_t len,
+                      uint32_t serial, size_t *bytes) {
+	(void)ctx;
+	size_t size;
+	uint8_t *blob = unpack(data, len, serial, &size);
+	if (!blob)
+		return -1;
+	int fd = seal(blob, size);
+	free(blob);
 	*bytes = size;
 	return fd;
 }
@@ -176,9 +181,36 @@ static void image_sent(void *ctx, uint32_t serial, int fd) {
 	}
 }
 
+static int canvas_send(void *ctx, uint32_t serial, const uint8_t *blob,
+                       size_t size) {
+	if (t.win < 0)
+		return 0;
+	int fd = seal(blob, size);
+	if (fd < 0)
+		return -1;
+	image_sent(ctx, serial, fd);
+	close(fd);
+	return 0;
+}
+
+static void edits_send(void *ctx, const uint8_t *buf, size_t len) {
+	(void)ctx;
+	if (t.win < 0)
+		return;
+	int fd = seal(buf, len);
+	if (fd < 0)
+		return;
+	if (msg_send(t.win, MSG_EDIT, NULL, 0, fd) < 0) {
+		close(t.win);
+		t.win = -1;
+	}
+	close(fd);
+}
+
 static void image_gone(void *ctx, uint32_t serial, int fd) {
 	(void)ctx;
-	close(fd);
+	if (fd >= 0)
+		close(fd);
 	to_window(MSG_IMAGE_GONE, &serial, sizeof(serial));
 	t.changed = 1;
 }
@@ -199,6 +231,8 @@ static int image_refs(void *ctx, uint16_t id) {
 static void on_image(void *ctx, const char *apc, size_t len) {
 	(void)ctx;
 	images_apc(&t.img, apc, len);
+	if (t.img.nedit)
+		t.changed = 1;
 }
 static void on_clear(void *ctx) {
 	(void)ctx, hist_clear(&t.hist);
@@ -321,6 +355,7 @@ static void notify(void) {
 		return;
 	if (t.scr.sync && now_ms() - t.sync_since < SYNC_MAX_MS)
 		return;
+	images_flush(&t.img);
 	publish(t.full);
 	uint32_t seq = head()->seq;
 	to_window(MSG_DAMAGE, &seq, sizeof(seq));
@@ -659,7 +694,9 @@ int main(int argc, char **argv) {
 	t.img.ops = (struct images_ops){.make = image_make,
 	                                .sent = image_sent,
 	                                .gone = image_gone,
-	                                .refs = image_refs};
+	                                .refs = image_refs,
+	                                .canvas = canvas_send,
+	                                .edits = edits_send};
 	t.master = pty_spawn(cmd, cols, rows, &t.pid);
 	if (t.master < 0)
 		return 1;

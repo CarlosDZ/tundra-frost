@@ -195,6 +195,78 @@ static void test_draw(void) {
 	      "is refused");
 }
 
+static void test_scale(void) {
+	layers_reset(&ly);
+	CHECK(apc("frost layer 3 above; draw 7 0 0 8 4 scale 3 at -1.5 2 "
+	          "alpha 128",
+	          0, 0) == 1 &&
+	          ly.nshape == 1,
+	      "a drawing takes a scale, a place in its cells and an opacity");
+	const struct shape *d = &ly.s[0];
+	CHECK(d->scale == 3 * LAYER_UNIT && d->at_x == -96 &&
+	          d->at_y == 2 * LAYER_UNIT && d->fade == 127,
+	      "kept in cell units, the opacity as how much it fades");
+	apc("frost layer 3 above; draw 7 0 0 8 4 scale 0.25", 0, 0);
+	CHECK(ly.s[0].scale == LAYER_UNIT / 4 && !ly.s[0].at_x && !ly.s[0].fade,
+	      "less than one shrinks it, and without the rest it sits at the "
+	      "corner, opaque");
+	apc("frost layer 3 above; draw 7 0 0 8 4", 0, 0);
+	CHECK(!ly.s[0].scale, "without a scale it fits its cells as before");
+	static const char *const wrong[] = {
+	    "frost layer 4 above; draw 7 0 0 1 1 scale 0",
+	    "frost layer 4 above; draw 7 0 0 1 1 scale 1.5",
+	    "frost layer 4 above; draw 7 0 0 1 1 scale 256",
+	    "frost layer 4 above; draw 7 0 0 1 1 scale -2",
+	    "frost layer 4 above; draw 7 0 0 1 1 scale 2 scale 3",
+	    "frost layer 4 above; draw 7 0 0 1 1 at 1 1",
+	    "frost layer 4 above; draw 7 0 0 1 1 scale 2 at 1",
+	    "frost layer 4 above; draw 7 0 0 1 1 scale 2 at 1 x",
+	    "frost layer 4 above; draw 7 0 0 1 1 alpha 256",
+	    "frost layer 4 above; draw 7 0 0 1 1 alpha -1",
+	    "frost layer 4 above; draw 7 0 0 1 1 alpha 9 alpha 9",
+	};
+	int kept = 0;
+	for (size_t i = 0; i < sizeof(wrong) / sizeof(wrong[0]); i++)
+		kept += apc(wrong[i], 0, 0) != 1 || ly.n != 1;
+	CHECK(kept == 0,
+	      "a scale of zero, a fraction above one, past 255, twice, a place "
+	      "without a scale or an opacity out of 0 to 255 is refused");
+}
+
+static void test_interface(void) {
+	static char cmd[1 << 17];
+	static struct shm_layers out;
+	static uint16_t map[80];
+	int shapes = 0, longest = 0;
+	layers_reset(&ly);
+	for (int l = 1; l <= 24; l++) {
+		size_t n = (size_t)snprintf(cmd, sizeof(cmd), "frost layer %d %s", l,
+		                            l > 20 ? "above" : "below");
+		for (int i = 0; i < 40; i++, shapes++) {
+			int y = (l * 3 + i) % 60;
+			if (i % 2)
+				n += (size_t)snprintf(cmd + n, sizeof(cmd) - n,
+				                      "; text %d.5 %d Layer%%20%d size 0.8 "
+				                      "color text align left",
+				                      i, y, i);
+			else
+				n += (size_t)snprintf(cmd + n, sizeof(cmd) - n,
+				                      "; rect %d %d 12 1 radius 0.25 fill "
+				                      "surface line border 1",
+				                      i, y);
+		}
+		longest = (int)n > longest ? (int)n : longest;
+		apc(cmd, 0, 0);
+	}
+	for (int y = 0; y < 80; y++)
+		map[y] = (uint16_t)y;
+	layers_place(&ly, map, 80, 0, &out);
+	CHECK(ly.n == 24 && ly.nshape == shapes && out.n == shapes &&
+	          longest < (1 << 17),
+	      "a whole interface of 24 layers and 960 shapes fits a screen, "
+	      "each layer in one sequence");
+}
+
 int main(void) {
 	test_shapes();
 	test_wrong();
@@ -203,5 +275,7 @@ int main(void) {
 	test_place();
 	test_history();
 	test_draw();
+	test_scale();
+	test_interface();
 	return test_summary();
 }

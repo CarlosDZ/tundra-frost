@@ -172,6 +172,7 @@ void pane_focus(int i);
 int pane_respawn(int i, char **argv, const char *cwd);
 void relayout(void);
 void from_term(int i);
+void pane_edited(void *ctx, uint32_t serial, const struct pic_box *zone);
 int term_rows(void);
 void list_terminals(void);
 int detach_pane(const char *name);

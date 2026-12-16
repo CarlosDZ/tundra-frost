@@ -4,13 +4,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define LAYER_MAX 16
-#define SHAPE_MAX 128
-#define LAYER_POOL 4096
+#define LAYER_MAX 64
+#define SHAPE_MAX 1024
+#define LAYER_POOL 16384
 #define LAYER_UNIT 64
 #define LAYER_SPAN (1024 * LAYER_UNIT)
 #define LAYER_TEXT_MAX 256
 #define SHAPE_NAME_MAX 32
+#define SHAPE_SCALE_MAX (255 * LAYER_UNIT)
 
 enum { SHAPE_RECT, SHAPE_TEXT, SHAPE_DRAW };
 enum { ALIGN_START, ALIGN_CENTER, ALIGN_END };
@@ -21,6 +22,9 @@ struct shape {
 	uint8_t kind, above, align, valign;
 	uint16_t line_px, layer;
 	uint32_t image;
+	int32_t at_x, at_y;
+	uint16_t scale;
+	uint8_t fade, pad;
 };
 
 struct layer {

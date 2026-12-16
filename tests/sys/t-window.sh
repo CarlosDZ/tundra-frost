@@ -626,6 +626,23 @@ check "$(at 0 8) $(at 48 8) $(at 16 8) $(at 16 24)" \
 check "$(at 4 72) $(at 27 95) $(at 2 72)" "ffff0000 ffffffff ff101418" \
 	"an image fits its cells, smoothed and centered"
 
+cat >"$WORK/canvas.sh" <<'EOF'
+printf '\033[?25l\033_frost image 7 canvas 4 4\033\\'
+printf '\033_frost image 7 colors 1 #ff0000 #0000ff\033\\'
+printf '\033_frost image 7 zone 0 0 4 4 AQEBAQEBAQEBAQEBAQEBAQ==\033\\'
+printf '\033_frost layer 1 above; draw 7 0 0 4 2 scale 4 at 0.5 0\033\\'
+sleep 0.5
+printf '\033_frost image 7 zone 1 1 1 1 Ag==\033\\'
+sleep 1
+EOF
+FROST_TEST_DUMP=$WORK/canvas.png $frost sh "$WORK/canvas.sh"
+canvas_at() {
+	"$picture" pixel "$WORK/canvas.png" "$1" "$2"
+}
+check "$(canvas_at 8 0) $(canvas_at 7 0) $(canvas_at 12 4) $(canvas_at 16 4) \
+$(canvas_at 24 0)" "ffff0000 ff101418 ff0000ff ffff0000 ff101418" \
+	"a canvas is drawn at its scale and place, with what changed later"
+
 cat >"$WORK/anim.sh" <<'EOF'
 printf '\033[?25l\033_frost image 3 data %s\033\\' "$(base64 -w0 "$1/d.toa")"
 printf '\033_frost layer 1 above; draw 3 0 0 4 2 anim blink\033\\'

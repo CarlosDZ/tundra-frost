@@ -7,7 +7,7 @@
 #include "screen.h"
 
 #define SHM_MAGIC 0x74736F66u
-#define SHM_VERSION 7
+#define SHM_VERSION 8
 
 struct shm_head {
 	uint32_t magic, version;

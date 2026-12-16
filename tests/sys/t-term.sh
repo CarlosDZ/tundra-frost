@@ -95,5 +95,18 @@ gone 1
 image 4 drawing 4x2 frames 3 sealed
 draw 4 at 0,0
 exit 0" "drawings and images decode in frost-term and reach the window sealed"
+cat >"$pics/canvas.sh" <<'EOF'
+printf '\033_frost image 7 canvas 64 32\033\\'
+printf '\033_frost image 7 colors 1 #ff0000 accent#00ff00\033\\'
+printf '\033_frost layer 1 above; draw 7 0 0 8 4 scale 2 at 0.5 0 alpha 200\033\\'
+printf '\033_frost image 7 zone 2 3 2 2 AQIDBA==\033\\'
+sleep 0.2
+EOF
+check "$($client $term 20 3 -- sh "$pics/canvas.sh" |
+	grep -E '^(image|zone|colors|draw|exit) ')" "image 1 canvas 64x32 frames 1 sealed
+colors 1 from 1, 2 sealed
+zone 1 at 2,3 2x2 sealed
+draw 1 at 0,0
+exit 0" "a canvas reaches the window whole, and then only its changes"
 rm -rf "$pics"
 exit $fail

@@ -40,11 +40,35 @@ static int fake_refs(void *ctx, uint16_t id) {
 	return id == shown_id ? REF_SHOWN : id == used_id ? REF_USED : REF_NONE;
 }
 
+static int ncanvas, nedits;
+static uint8_t *snap, *edits;
+static size_t snap_len, edits_len;
+
+static int fake_canvas(void *ctx, uint32_t serial, const uint8_t *blob,
+                       size_t size) {
+	(void)ctx, (void)serial;
+	ncanvas++;
+	free(snap);
+	snap = malloc(size);
+	memcpy(snap, blob, size);
+	snap_len = size;
+	return 0;
+}
+
+static void fake_edits(void *ctx, const uint8_t *buf, size_t len) {
+	(void)ctx;
+	nedits++;
+	free(edits);
+	edits = malloc(len);
+	memcpy(edits, buf, len);
+	edits_len = len;
+}
+
 static int apc(const char *s) { return images_apc(&st, s, strlen(s)); }
 
 static void test_upload(void) {
-	st.ops =
-	    (struct images_ops){fake_make, fake_sent, fake_gone, fake_refs, NULL};
+	st.ops = (struct images_ops){fake_make, fake_sent, fake_gone, fake_refs,
+	                             NULL,      NULL,      NULL};
 	CHECK(apc("frost image 5 part aGVs") == 1 && !made && st.nup == 1,
 	      "a part is kept until the data that ends it");
 	CHECK(apc("frost image 5 data bG8=") == 1 && made == 1 && last_len == 5 &&
@@ -204,9 +228,135 @@ static void test_unpack(void) {
 	      "a broken drawing or image unpacks to nothing");
 }
 
+static const struct image *canvas_of(uint16_t id) {
+	int i = im_find(&st, id);
+	return i >= 0 ? &st.im[i] : NULL;
+}
+
+static void test_canvas(void) {
+	struct img_head h;
+	struct img_layout l;
+	images_free(&st);
+	st.ops = (struct images_ops){fake_make, fake_sent,   fake_gone, fake_refs,
+	                             NULL,      fake_canvas, fake_edits};
+	nsent = ngone = made = 0;
+	apc("frost image 9 canvas 64 32");
+	const struct image *im = canvas_of(9);
+	CHECK(im && im->canvas && im->fd == -1 && ncanvas == 1 && !nsent &&
+	          img_check(snap, snap_len, &h, &l) == 0 && h.kind == IMG_CANVAS &&
+	          h.w == 64 && h.h == 32 && h.serial == im->serial &&
+	          st.total == snap_len,
+	      "a canvas is made empty, counted, and goes to the window whole");
+	const struct img_color *pal = (const void *)(snap + l.palettes);
+	CHECK(pal[0].alpha == 0 && pal[255].alpha == 0 && !snap[l.planes],
+	      "with every entry transparent");
+	apc("frost image 9 colors 1 #ff0000 color4#000000 accent#00ff00 "
+	    "#11223344 colorful#000000");
+	im = canvas_of(9);
+	pal = (const void *)(im->canvas + l.palettes);
+	CHECK(pal[1].kind == IMG_FIXED && pal[1].r == 0xff && pal[1].alpha == 255 &&
+	          pal[2].kind == IMG_TERMINAL && pal[2].ref == 4 &&
+	          pal[3].kind == IMG_NAMED && pal[3].g == 0xff &&
+	          !strcmp((const char *)im->canvas + l.names + pal[3].ref,
+	                  "accent") &&
+	          pal[4].r == 0x11 && pal[4].alpha == 0x44 &&
+	          pal[5].kind == IMG_NAMED,
+	      "colors set entries from the one given: fixed, of the terminal, "
+	      "or by name with a fallback");
+	apc("frost image 9 zone 2 3 2 2 AQIDBA==");
+	const uint8_t *pl = im->canvas + l.planes;
+	CHECK(pl[3 * 64 + 2] == 1 && pl[3 * 64 + 3] == 2 && pl[4 * 64 + 2] == 3 &&
+	          pl[4 * 64 + 3] == 4 && !pl[3 * 64 + 4],
+	      "a zone writes its entries, row after row, into the canvas");
+	CHECK(!nedits && images_flush(&st) == 1 && nedits == 1 &&
+	          edits_len == 2 * sizeof(struct img_edit) +
+	                           img_edit_len(&(struct img_edit){
+	                               .kind = EDIT_COLORS, .w = 5}) +
+	                           8 &&
+	          !images_flush(&st),
+	      "changes wait for the next screen, and go together once");
+	struct img_edit e;
+	memcpy(&e, edits + edits_len - 8 - sizeof(e), sizeof(e));
+	CHECK(e.magic == IMG_EDIT_MAGIC && e.kind == EDIT_ZONE && e.x == 2 &&
+	          e.y == 3 && e.w == 2 && e.h == 2 && e.len == 8 &&
+	          e.serial == im->serial &&
+	          !memcmp(edits + edits_len - 8, "\1\2\3\4", 4),
+	      "a zone travels as its rectangle and its entries");
+	apc("frost image 10 canvas 2048 2048");
+	nsent = 0;
+	int canvases = ncanvas;
+	apc("frost image 10 zone 1000 1000 1 1 Bw==");
+	images_flush(&st);
+	CHECK(nedits == 2 && edits_len == sizeof(struct img_edit) + 8 &&
+	          ncanvas == canvases && !nsent,
+	      "a stroke on a big canvas sends only its zone");
+	static const char *const wrong[] = {
+	    "frost image 9 zone 63 0 2 1 AQI=",
+	    "frost image 9 zone 0 31 1 2 AQI=",
+	    "frost image 9 zone 0 0 2 1 AQID",
+	    "frost image 9 zone 0 0 2 1 AQI= x",
+	    "frost image 9 zone 0 0 0 1",
+	    "frost image 9 colors 255 #000000 #000000",
+	    "frost image 9 colors 256 #000000",
+	    "frost image 9 colors 0 000000",
+	    "frost image 9 colors 0 #00000g",
+	    "frost image 9 colors 0 #0000000",
+	    "frost image 9 colors 0 color256#000000",
+	    "frost image 9 colors 0 a/b#000000",
+	    "frost image 9 colors 0 abcdefghijklmnopqrstuvwxyz012345#000000",
+	    "frost image 11 zone 0 0 1 1 AQ==",
+	    "frost image 11 canvas 0 4",
+	    "frost image 11 canvas 2049 4",
+	    "frost image 11 canvas 4 4 more",
+	};
+	for (size_t i = 0; i < sizeof(wrong) / sizeof(wrong[0]); i++)
+		apc(wrong[i]);
+	CHECK(!st.nedit && !canvas_of(11) && pl[63] == 0,
+	      "a zone off its canvas or of the wrong size, a wrong color or "
+	      "canvas, or a canvas that does not exist changes nothing");
+	apc("frost image 12 data aGVs");
+	apc("frost image 12 zone 0 0 1 1 AQ==");
+	apc("frost image 12 colors 0 #000000");
+	CHECK(!st.nedit, "nor does a zone on an image that is not a canvas");
+	apc("frost image 10 zone 0 0 1 1 AQ==");
+	canvases = ncanvas;
+	nsent = 0;
+	images_resend(&st);
+	CHECK(!st.nedit && ncanvas == canvases + 2 && nsent == 1 &&
+	          img_check(snap, snap_len, &h, &l) == 0 && h.w == 2048 &&
+	          snap[l.planes] == 1,
+	      "a new window gets each canvas as it is now, and no changes");
+	nedits = 0;
+	char big[8192];
+	int sent_early = 0;
+	for (int k = 0; k < 1100 && !sent_early; k++) {
+		size_t n = (size_t)snprintf(big, sizeof(big),
+		                            "frost image 10 zone 0 0 64 64 ");
+		for (int c = 0; c < 4096 / 3 * 4 + 4; c++)
+			big[n++] = 'A';
+		memcpy(big + n - 4, "AA==", 4);
+		big[n] = 0;
+		apc(big);
+		sent_early = nedits > 0;
+	}
+	CHECK(sent_early && edits_len <= EDITS_BYTES,
+	      "changes past 4 MB go before the screen does");
+	uint32_t old = canvas_of(9)->serial;
+	ngone = 0;
+	apc("frost image 9 canvas 8 8");
+	CHECK(canvas_of(9)->serial != old && ngone == 1 && gone[0] == old,
+	      "the same number makes a new canvas");
+	apc("frost image 9 drop");
+	images_free(&st);
+	CHECK(!st.n && !st.total && !st.edit, "and drop or free lets it go");
+	free(snap);
+	free(edits);
+}
+
 int main(void) {
 	test_upload();
 	test_limit();
 	test_unpack();
+	test_canvas();
 	return test_summary();
 }

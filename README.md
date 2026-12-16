@@ -115,13 +115,13 @@ ESC _ frost clear ESC \
 |-------|-----------|---------|
 | `rect` | x, y, width, height | `radius R`, `fill COLOUR`, `line COLOUR PIXELS` |
 | `text` | x, y, text with `%XX` for spaces, `;` and `%` | `size S`, `color COLOUR`, `align left\|center\|right`, `valign top\|middle\|bottom` |
-| `draw` | image number, x, y, width, height | `anim NAME` |
+| `draw` | image number, x, y, width, height | `anim NAME`, `scale S`, `at X Y`, `alpha A` |
 
 Positions and sizes are in cells from the anchor, with decimals; `radius` is
 in cell widths and `size` in cell heights. A colour is `#rrggbb`, `#rrggbbaa`,
 `color0` to `color15`, or `background`, `surface`, `text`, `dim`, `border`,
 `focus`, `accent`, `alert`, `warn` and `ok`, with `frost.` keys first. The same
-number replaces a layer. Each screen holds up to 16 layers and 128 shapes, and
+number replaces a layer. Each screen holds up to 64 layers and 1024 shapes, and
 the history as many, dropping its oldest; a command that would pass them, or has
 anything wrong, is ignored whole.
 
@@ -145,11 +145,35 @@ of the terminal; an image scaled smoothly. `anim` plays an animation of the
 drawing, from its first frame, while it is in view; placing it again with
 another name changes it, and without one it shows its base.
 
+`scale S` draws each pixel as S×S pixels of the screen instead, a whole number
+from 1 to 255, or a fraction under 1 to shrink it. It starts at the corner of
+its cells, or `at X Y` cells from it, also negative, and what falls outside
+its cells is cut. `alpha A` draws it with an opacity from 0 to 255.
+
 Numbers belong to each pane. The same number replaces the image, and `drop`
 lets it go. A pane holds up to 64 images and 64 MB of decoded pixels; past
 that, a new one lets go the oldest no layer uses, then the oldest out of view,
 and is refused if what is in view leaves it no room. `toa show` of
 tundra-libtoa sends a file this way.
+
+### Canvases
+
+A canvas is a picture a program paints in place:
+
+```
+ESC _ frost image 9 canvas 64 32 ESC \
+ESC _ frost image 9 colors 1 #ff0000 color4#0000ff accent#00ff0080 ESC \
+ESC _ frost image 9 zone 2 3 2 2 AQIBAg== ESC \
+ESC _ frost layer 4 below; draw 9 0 0 32 8 scale 4 at -2 0 ESC \
+```
+
+`canvas W H` makes an empty one up to 2048×2048, its 256 colours transparent.
+`colors E` sets the colours from entry E on: `#rrggbb[aa]`, a terminal colour
+as `colorN#rrggbb[aa]`, or a theme colour as `NAME#rrggbb[aa]`, with the hex as
+its fallback and its opacity. `zone X Y W H` writes W×H entries in base64, row
+after row, inside the canvas; a larger change goes in several zones. frost-term
+sends the window only the zones and colours that changed, together with the
+next screen.
 
 ## Terminal type and ssh
 

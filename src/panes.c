@@ -378,6 +378,10 @@ void from_term(int i) {
 		w.full |= seen;
 		break;
 	}
+	case MSG_EDIT:
+		if (fd >= 0)
+			pics_edit(&t->pics, fd, pane_edited, t);
+		break;
 	case MSG_DAMAGE:
 		if ((size_t)n == sizeof(t->seq)) {
 			memcpy(&t->seq, w.msg, sizeof(t->seq));

@@ -245,6 +245,25 @@ static int view_of(const struct pane *t, struct view *v) {
 	return 0;
 }
 
+void pane_edited(void *ctx, uint32_t serial, const struct pic_box *zone) {
+	struct pane *t = ctx;
+	struct view v;
+	struct pic *p = pics_find(&t->pics, serial);
+	const struct shm_layers *ly;
+	if (!p || !t->stale[0] || !t->stale[1] || view_of(t, &v) < 0 ||
+	    !(ly = v.layers) || ly->n > SHM_SHAPES)
+		return;
+	for (int i = 0; i < ly->n; i++) {
+		const struct shape *s = &ly->s[i];
+		int top, bottom;
+		if (s->kind != SHAPE_DRAW || s->image != serial ||
+		    pics_rows(p, s, w.r.cw, w.r.ch, zone, &top, &bottom) < 0)
+			continue;
+		for (int y = top < 0 ? 0 : top; y <= bottom && y < t->box.rows; y++)
+			t->stale[0][y] = t->stale[1][y] = 1;
+	}
+}
+
 static void keep_selection(struct view *v, const uint8_t *dirty) {
 	const struct shm_head *h = (const struct shm_head *)T.map;
 	if (!w.sel_on || w.selecting)

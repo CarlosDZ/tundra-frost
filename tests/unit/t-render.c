@@ -267,6 +267,81 @@ static void test_draw(void) {
 	pics_free(&pics);
 }
 
+static int give(const void *b, size_t n) {
+	int fd = memfd_create("t", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+	if (fd < 0 || write(fd, b, n) != (ssize_t)n ||
+	    fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE)) {
+		if (fd >= 0)
+			close(fd);
+		return -1;
+	}
+	return fd;
+}
+
+static void scaled(const char *seq) {
+	start(seq);
+	for (int i = 0; i < placed.n; i++)
+		if (placed.s[i].kind == SHAPE_DRAW)
+			placed.s[i].image = 50;
+	render_row(&r, cv, &v, 0);
+}
+
+static void test_scale(void) {
+	struct img_head h;
+	struct img_layout l;
+	img_canvas(4, 4, 50, &h, &l);
+	uint8_t *b = calloc(1, l.size);
+	memcpy(b, &h, sizeof(h));
+	struct img_color *pal = (struct img_color *)(b + l.palettes);
+	pal[1] = (struct img_color){IMG_FIXED, 255, 0xff, 0, 0, 0, 0};
+	pal[2] = (struct img_color){IMG_TERMINAL, 255, 0, 0, 0, 0, 4};
+	memset(b + l.planes, 1, 16);
+	b[l.planes + 5] = 2;
+	int fd = give(b, l.size);
+	CHECK(r.cw == 8 && r.ch == 16 && pics_take(&pics, 50, fd) == 0,
+	      "the window takes a canvas");
+	close(fd);
+	free(b);
+	scaled("\033_frost layer 1 below; draw 3 0 0 2 1 scale 3 at 0.25 0\033\\");
+	CHECK(pix(0, 0, 2, 0) == RED && pix(0, 0, 1, 0) == BLACK &&
+	          pix(0, 0, 5, 3) == BLUE && pix(0, 0, 4, 3) == RED &&
+	          pix(1, 0, 5, 11) == RED && pix(1, 0, 6, 0) == BLACK &&
+	          pix(0, 0, 2, 12) == BLACK,
+	      "a scale draws each pixel as a square that size, where it is "
+	      "placed");
+	scaled("\033_frost layer 1 below; draw 3 0 0 1 1 scale 3 at 0.25 0; "
+	       "rect 2 0 1 1 fill color4\033\\");
+	CHECK(pix(0, 0, 7, 0) == RED && pix(1, 0, 0, 0) == BLACK &&
+	          pix(2, 0, 4, 4) == BLUE,
+	      "it is cut at the edge of its cells, and what comes after is "
+	      "drawn whole");
+	scaled("\033_frost layer 1 below; draw 3 0 0 2 1 scale 4 at -0.5 "
+	       "-0.5\033\\");
+	CHECK(pix(0, 0, 0, 0) == RED && pix(0, 0, 0, 8) == BLACK,
+	      "a place may start before its cells");
+	scaled("\033_frost layer 1 below; draw 3 0 0 2 1 scale 3 at 0.25 0 "
+	       "alpha 128\033\\");
+	uint32_t half = pix(0, 0, 2, 0);
+	CHECK((half >> 24) == 0xff && (half >> 16 & 0xff) >= 0x7f &&
+	          (half >> 16 & 0xff) <= 0x81 && !(half & 0xffff),
+	      "an opacity lets what is below show through");
+	scaled("\033_frost layer 1 below; draw 3 0 0 2 1 scale 0.5\033\\");
+	CHECK(pix(0, 0, 0, 0) != BLACK && pix(0, 0, 2, 0) == BLACK &&
+	          pix(0, 0, 0, 2) == BLACK,
+	      "a scale under one shrinks it");
+	struct img_edit e = {IMG_EDIT_MAGIC, 50, EDIT_ZONE, 0, 0, 1, 1, 0, 8};
+	uint8_t rec[sizeof(e) + 8] = {0};
+	memcpy(rec, &e, sizeof(e));
+	rec[sizeof(e)] = 2;
+	fd = give(rec, sizeof(rec));
+	CHECK(pics_edit(&pics, fd, NULL, NULL) == 1, "a change reaches it");
+	close(fd);
+	scaled("\033_frost layer 1 below; draw 3 0 0 2 1 scale 3 at 0.25 0\033\\");
+	CHECK(pix(0, 0, 2, 0) == BLUE && pix(0, 0, 4, 3) == RED,
+	      "and is drawn as it is now");
+	pics_free(&pics);
+}
+
 int main(void) {
 	setup();
 	if (render_init(&r, 16) < 0) {
@@ -282,6 +357,7 @@ int main(void) {
 	test_cells();
 	test_cursor();
 	test_draw();
+	test_scale();
 	render_free(&r);
 	tdraw_theme_free(t);
 	scr_free(&s);

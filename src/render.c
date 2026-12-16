@@ -348,12 +348,6 @@ static struct tdraw_font *small_font(struct render *r, int px) {
 	return f;
 }
 
-static int to_px(int32_t v, int unit) {
-	int64_t p = (int64_t)v * unit;
-	return (int)(p >= 0 ? (p + LAYER_UNIT / 2) / LAYER_UNIT
-	                    : -((-p + LAYER_UNIT / 2) / LAYER_UNIT));
-}
-
 static int in_pool(const struct shm_layers *ly, uint16_t off, uint16_t len) {
 	return (size_t)off + len <= ly->pool;
 }
@@ -361,10 +355,10 @@ static int in_pool(const struct shm_layers *ly, uint16_t off, uint16_t len) {
 static void layer_rect(struct render *r, struct tdraw_canvas *c,
                        const struct shm_layers *ly, const struct shape *s,
                        int py) {
-	int x0 = r->ox + to_px(s->x, r->cw), y0 = r->oy + to_px(s->y, r->ch);
-	int x1 = r->ox + to_px(s->x + s->w, r->cw);
-	int y1 = r->oy + to_px(s->y + s->h, r->ch);
-	float rad = (float)to_px(s->radius, r->cw);
+	int x0 = r->ox + pics_px(s->x, r->cw), y0 = r->oy + pics_px(s->y, r->ch);
+	int x1 = r->ox + pics_px(s->x + s->w, r->cw);
+	int y1 = r->oy + pics_px(s->y + s->h, r->ch);
+	float rad = (float)pics_px(s->radius, r->cw);
 	if (y1 <= py || y0 >= py + r->ch || x1 <= x0 || y1 <= y0)
 		return;
 	if (s->fill_len && in_pool(ly, s->fill, s->fill_len)) {
@@ -388,14 +382,14 @@ static void layer_text(struct render *r, struct tdraw_canvas *c,
 	if (!s->text_len || !in_pool(ly, s->text, s->text_len) ||
 	    !in_pool(ly, s->fill, s->fill_len))
 		return;
-	struct tdraw_font *f = small_font(r, to_px(s->size, r->ch));
+	struct tdraw_font *f = small_font(r, pics_px(s->size, r->ch));
 	if (!f)
 		return;
 	struct tdraw_font_metrics m;
 	tdraw_font_metrics(f, &m);
 	const char *t = ly->text + s->text;
 	int w = tdraw_text_width(f, t, s->text_len);
-	int x = r->ox + to_px(s->x, r->cw), y = r->oy + to_px(s->y, r->ch);
+	int x = r->ox + pics_px(s->x, r->cw), y = r->oy + pics_px(s->y, r->ch);
 	x -= s->align == ALIGN_CENTER ? w / 2 : s->align == ALIGN_END ? w : 0;
 	y -= s->valign == ALIGN_CENTER ? m.height / 2
 	     : s->valign == ALIGN_END  ? m.height
@@ -421,31 +415,53 @@ static uint32_t pic_color(const struct render *r, const struct view *v,
 	       ((argb & 0xFF) * a + 127) / 255;
 }
 
-static void layer_draw(struct render *r, struct tdraw_canvas *c,
-                       const struct view *v, const struct shm_layers *ly,
-                       const struct shape *s, int py) {
-	int x0 = r->ox + to_px(s->x, r->cw), y0 = r->oy + to_px(s->y, r->ch);
-	int x1 = r->ox + to_px(s->x + s->w, r->cw);
-	int y1 = r->oy + to_px(s->y + s->h, r->ch);
+static int max3(int a, int b, int c) {
+	return a > b ? (a > c ? a : c) : (b > c ? b : c);
+}
+
+static int min3(int a, int b, int c) {
+	return a < b ? (a < c ? a : c) : (b < c ? b : c);
+}
+
+static int layer_draw(struct render *r, struct tdraw_canvas *c,
+                      const struct view *v, const struct shm_layers *ly,
+                      const struct shape *s, int py, int cx1) {
 	struct pic *p;
-	if (!v->pics || y1 <= py || y0 >= py + r->ch || x1 <= x0 || y1 <= y0)
-		return;
+	struct pic_box b;
+	if (!v->pics)
+		return 0;
 	long plane = pics_frame(v->pics, ly, s, &p);
 	if (plane < 0)
-		return;
+		return 0;
+	pics_box(p, s, r->cw, r->ch, &b);
+	int bx = r->ox + b.x, by = r->oy + b.y;
+	int ix = r->ox + b.ix, iy = r->oy + b.iy;
+	int vx0 = max3(bx, ix, r->ox), vx1 = min3(bx + b.w, ix + b.iw, cx1);
+	int vy0 = max3(by, iy, py), vy1 = min3(by + b.h, iy + b.ih, py + r->ch);
+	if (b.iw < 1 || vx1 <= vx0 || vy1 <= vy0)
+		return 0;
 	uint32_t colors[IMG_PALETTE] = {0};
-	if (p->h.kind == IMG_INDEX) {
+	if (p->h.kind != IMG_PIXELS) {
 		const struct img_color *pal = pics_palette(p, plane);
 		for (uint32_t e = 0; e < p->h.npal; e++)
 			colors[e] = pic_color(r, v, p, &pal[e]);
 	}
-	const uint32_t *px = pics_argb(p, plane, colors);
-	int dw, dh, whole = p->h.kind == IMG_INDEX;
+	const uint32_t *px = pics_argb(p, plane, colors, 255 - s->fade);
+	int W = p->h.w, H = p->h.h;
 	if (!px)
-		return;
-	pics_fit(p->h.w, p->h.h, x1 - x0, y1 - y0, whole, &dw, &dh);
-	tdraw_pixels(c, px, p->h.w, p->h.h, p->h.w * 4, x0 + (x1 - x0 - dw) / 2,
-	             y0 + (y1 - y0 - dh) / 2, dw, dh, !whole);
+		return 0;
+	tdraw_clip(c, vx0, vy0, vx1 - vx0, vy1 - vy0);
+	if (s->scale >= LAYER_UNIT) {
+		int k = s->scale / LAYER_UNIT;
+		int sx0 = (vx0 - ix) / k, sx1 = (vx1 - ix + k - 1) / k;
+		int sy0 = (vy0 - iy) / k, sy1 = (vy1 - iy + k - 1) / k;
+		tdraw_pixels(c, px + (size_t)sy0 * (size_t)W + (size_t)sx0, sx1 - sx0,
+		             sy1 - sy0, W * 4, ix + sx0 * k, iy + sy0 * k,
+		             (sx1 - sx0) * k, (sy1 - sy0) * k, 0);
+	} else
+		tdraw_pixels(c, px, W, H, W * 4, ix, iy, b.iw, b.ih,
+		             p->h.kind == IMG_PIXELS && (b.iw != W || b.ih != H));
+	return 1;
 }
 
 static void paint_layers(struct render *r, struct tdraw_canvas *c,
@@ -454,20 +470,21 @@ static void paint_layers(struct render *r, struct tdraw_canvas *c,
 	if (!ly || !ly->n || ly->n > SHM_SHAPES || ly->pool > SHM_POOL)
 		return;
 	int py = r->oy + y * r->ch, clipped = 0;
+	int cx1 = r->ox + shown_cols(r, v) * r->cw;
 	for (int i = 0; i < ly->n; i++) {
 		const struct shape *s = &ly->s[i];
 		if (s->above != above)
 			continue;
 		if (!clipped) {
-			tdraw_clip(c, r->ox, py, shown_cols(r, v) * r->cw, r->ch);
+			tdraw_clip(c, r->ox, py, cx1 - r->ox, r->ch);
 			clipped = 1;
 		}
 		if (s->kind == SHAPE_RECT)
 			layer_rect(r, c, ly, s, py);
 		else if (s->kind == SHAPE_TEXT)
 			layer_text(r, c, ly, s, py);
-		else if (s->kind == SHAPE_DRAW)
-			layer_draw(r, c, v, ly, s, py);
+		else if (s->kind == SHAPE_DRAW && layer_draw(r, c, v, ly, s, py, cx1))
+			tdraw_clip(c, r->ox, py, cx1 - r->ox, r->ch);
 	}
 	if (clipped)
 		tdraw_unclip(c);

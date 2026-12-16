@@ -82,9 +82,37 @@ static void print_image(uint32_t serial, int fd) {
 		return;
 	if (img_check(m, (size_t)st.st_size, &h, &l) == 0 && h.serial == serial)
 		printf("image %u %s %ux%u frames %u%s\n", serial,
-		       h.kind == IMG_INDEX ? "drawing" : "pixels", h.w, h.h, h.nframes,
+		       h.kind == IMG_INDEX    ? "drawing"
+		       : h.kind == IMG_CANVAS ? "canvas"
+		                              : "pixels",
+		       h.w, h.h, h.nframes,
 		       seals >= 0 && (seals & need) == need ? " sealed" : "");
 	munmap(m, (size_t)st.st_size);
+}
+
+static void print_edits(int fd) {
+	const int need = F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE;
+	int seals = fcntl(fd, F_GET_SEALS);
+	const char *sealed = seals >= 0 && (seals & need) == need ? " sealed" : "";
+	struct stat st;
+	struct img_edit e;
+	if (fstat(fd, &st) < 0 || !st.st_size)
+		return;
+	size_t size = (size_t)st.st_size, at = 0;
+	uint8_t *m = mmap(NULL, size, PROT_READ, MAP_SHARED, fd, 0);
+	if (m == MAP_FAILED)
+		return;
+	for (; size - at >= sizeof(e); at += sizeof(e) + e.len) {
+		memcpy(&e, m + at, sizeof(e));
+		if (e.magic != IMG_EDIT_MAGIC || e.len > size - at - sizeof(e))
+			break;
+		if (e.kind == EDIT_ZONE)
+			printf("zone %u at %u,%u %ux%u%s\n", e.serial, e.x, e.y, e.w, e.h,
+			       sealed);
+		else
+			printf("colors %u from %u, %u%s\n", e.serial, e.x, e.w, sealed);
+	}
+	munmap(m, size);
 }
 
 static void print_dirty(void) {
@@ -147,6 +175,9 @@ static void session(int fd, const struct opts *o, int attached) {
 			uint32_t serial;
 			memcpy(&serial, buf, 4);
 			print_image(serial, got);
+			close(got);
+		} else if (type == MSG_EDIT && got >= 0) {
+			print_edits(got);
 			close(got);
 		} else if (type == MSG_IMAGE_GONE && n == 4) {
 			uint32_t serial;

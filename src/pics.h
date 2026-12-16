@@ -13,13 +13,23 @@
 struct pic {
 	uint32_t serial;
 	const uint8_t *map;
+	uint8_t *own;
 	size_t size;
 	struct img_head h;
 	struct img_layout l;
 	uint32_t *argb;
 	long plane;
+	int alpha;
 	uint32_t colors[IMG_PALETTE];
 };
+
+struct pic_box {
+	int x, y, w, h;
+	int ix, iy, iw, ih;
+};
+
+typedef void (*pic_changed)(void *ctx, uint32_t serial,
+                            const struct pic_box *zone);
 
 struct pic_anim {
 	uint32_t serial, plane;
@@ -44,7 +54,15 @@ long pics_tick(struct pics *ps, const struct shm_layers *ly, int rows,
 long pics_frame(struct pics *ps, const struct shm_layers *ly,
                 const struct shape *s, struct pic **out);
 const struct img_color *pics_palette(const struct pic *p, long plane);
-const uint32_t *pics_argb(struct pic *p, long plane, const uint32_t *colors);
+const uint32_t *pics_argb(struct pic *p, long plane, const uint32_t *colors,
+                          int alpha);
 void pics_fit(int w, int h, int bw, int bh, int whole, int *dw, int *dh);
+int pics_edit(struct pics *ps, int fd, pic_changed cb, void *ctx);
+int pics_px(int32_t v, int unit);
+void pics_box(const struct pic *p, const struct shape *s, int cw, int ch,
+              struct pic_box *b);
+int pics_rows(const struct pic *p, const struct shape *s, int cw, int ch,
+              const struct pic_box *zone, int *top, int *bottom);
+struct pic *pics_find(struct pics *ps, uint32_t serial);
 
 #endif
