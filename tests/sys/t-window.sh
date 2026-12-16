@@ -284,6 +284,11 @@ wait_end $win
 check "$(hex "$WORK/kitty")" "1b 5b 32 37 75 1b 5b 39 39 3b 35 75" \
 	"a program that asks for kitty's keys gets them: Esc and Ctrl + C"
 
+reader cell "" "printf '\\033[16t' >/dev/tty; head -c 10"
+wait_end $win
+check "$(hex "$WORK/cell")" "1b 5b 36 3b 32 34 3b 31 36 74" \
+	"a new pane knows the size of its cells from the start"
+
 reader repeat "" "head -c 5"
 "$ask" key 30 down >/dev/null
 sleep 1.2

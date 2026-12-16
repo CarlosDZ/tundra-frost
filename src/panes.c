@@ -240,6 +240,7 @@ int pane_new(unsigned group, int at, char **argv, const char *cwd, int focus) {
 		pane_drop(i, 1);
 		return -1;
 	}
+	tell_size(t);
 	if (focus || w.npanes == 1)
 		pane_focus(i);
 	return i;
