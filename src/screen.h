@@ -120,7 +120,7 @@ struct scr {
 	int autowrap, origin, insert, newline;
 	int app_cursor, app_keypad, cursor_visible, reverse;
 	int bracketed_paste, focus_events, alt_scroll, sync;
-	int mouse, mouse_sgr, mouse_pixels;
+	int mouse, mouse_sgr, mouse_pixels, pointer;
 	enum cursor_shape cursor_shape;
 	int cursor_blink;
 

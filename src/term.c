@@ -342,6 +342,7 @@ static void publish(int all) {
 	h->mouse = (uint16_t)s->mouse, h->mouse_sgr = (uint8_t)s->mouse_sgr;
 	h->mouse_pixels = (uint8_t)s->mouse_pixels;
 	h->alt_scroll = (uint8_t)s->alt_scroll;
+	h->pointer = (uint8_t)s->pointer;
 	memcpy(h->palette, s->palette, sizeof(h->palette));
 	memcpy(h->palette_set, s->palette_set, sizeof(h->palette_set));
 	__atomic_store_n(&h->seq, h->seq + 1, __ATOMIC_RELEASE);

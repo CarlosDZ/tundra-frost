@@ -60,6 +60,14 @@ weight and the color `accent`: it is shown high because something waits for an
 answer, not because something went wrong. `o=unfocused` and `o=invisible` keep
 a notice for when the window has no focus or the tab is not in view.
 
+## Pointer
+
+A program sets the shape of the pointer over its pane with OSC 22 and a name of
+cursor-shape-v1 (`crosshair`, `move`, `zoom-in`, with `-` or `_`), or a list
+of them, the first one known winning, as kitty does. An empty name, a `<` or a
+reset give the pointer back to frost: an I-beam, an arrow when the program
+reads the mouse, and a hand over a link.
+
 ## tmux adapter
 
 Inside frost, `TMUX` and `TMUX_PANE` are set and `tmux` is the adapter of frost,

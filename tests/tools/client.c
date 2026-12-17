@@ -1,6 +1,7 @@
 #include "history.c"
 #include "imgshm.c"
 #include "layers.c"
+#include "pointer.c"
 #include "proto.c"
 #include "screen.c"
 #include "vt.c"

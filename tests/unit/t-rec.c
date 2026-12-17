@@ -1,5 +1,6 @@
 #include "history.c"
 #include "layers.c"
+#include "pointer.c"
 #include "screen.c"
 #include "test.h"
 #include "vt.c"

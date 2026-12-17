@@ -3,6 +3,7 @@
 #include "layers.c"
 #include "line.c"
 #include "pics.c"
+#include "pointer.c"
 #include "render.c"
 #include "screen.c"
 #include "vt.c"

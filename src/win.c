@@ -28,6 +28,7 @@
 #include "links.h"
 #include "mouse.h"
 #include "paste.h"
+#include "pointer.h"
 #include "primary-selection-unstable-v1-client-protocol.h"
 #include "proto.h"
 #include "render.h"
@@ -1054,9 +1055,15 @@ static void kb_repeat_info(void *data, struct wl_keyboard *kb, int32_t rate,
 static const struct wl_keyboard_listener keyboard_listener = {
     kb_keymap, kb_enter, kb_leave, kb_key, kb_modifiers, kb_repeat_info};
 
+_Static_assert(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR == 8 &&
+                   WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ZOOM_OUT == POINTER_SHAPES,
+               "pointer shapes are numbered as in cursor-shape-v1");
+
 void set_cursor(void) {
 	const struct shm_head *h = head();
+	int shape = h && !w.link_kind ? h->pointer : 0;
 	const char *name = w.link_kind     ? "pointer"
+	                   : shape         ? pointer_name(shape)
 	                   : h && h->mouse ? "default"
 	                                   : "text";
 	if (!w.pointer || !w.enter_serial || name == w.cursor_now)
@@ -1068,6 +1075,7 @@ void set_cursor(void) {
 		wp_cursor_shape_device_v1_set_shape(
 		    w.shape_dev, w.enter_serial,
 		    w.link_kind     ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER
+		    : shape         ? (uint32_t)shape
 		    : h && h->mouse ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT
 		                    : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT);
 		w.cursor_now = name;
@@ -1075,9 +1083,9 @@ void set_cursor(void) {
 	}
 	if (!w.cursor_theme)
 		return;
-	const char *old = w.link_kind     ? "hand2"
-	                  : h && h->mouse ? "left_ptr"
-	                                  : "xterm";
+	const char *old = w.link_kind                ? "hand2"
+	                  : shape || (h && h->mouse) ? "left_ptr"
+	                                             : "xterm";
 	struct wl_cursor *c = wl_cursor_theme_get_cursor(w.cursor_theme, name);
 	if (!c)
 		c = wl_cursor_theme_get_cursor(w.cursor_theme, old);

@@ -3,6 +3,7 @@
 #include "layers.c"
 #include "pics.c"
 #include "render.c"
+#include "pointer.c"
 #include "screen.c"
 #include "select.c"
 #include "test.h"

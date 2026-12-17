@@ -4,6 +4,7 @@
 #include "pics.c"
 #include "links.c"
 #include "render.c"
+#include "pointer.c"
 #include "screen.c"
 #include "test.h"
 #include "vt.c"

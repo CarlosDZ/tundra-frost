@@ -1,5 +1,6 @@
 #include "screen.h"
 #include "history.h"
+#include "pointer.h"
 #include "width.h"
 
 #include <stdarg.h>
@@ -454,7 +455,7 @@ static void full_reset(struct scr *s) {
 	s->x = s->y = s->pending = 0;
 	s->reverse = 0, s->bracketed_paste = 0, s->focus_events = 0;
 	s->alt_scroll = 1, s->sync = 0, s->mouse = 0, s->mouse_sgr = 0;
-	s->mouse_pixels = 0;
+	s->mouse_pixels = 0, s->pointer = 0;
 	s->cursor_shape = CURSOR_DEFAULT, s->cursor_blink = 1;
 	memset(s->palette_set, 0, sizeof(s->palette_set));
 	reset_tabs(s);
@@ -1288,6 +1289,12 @@ static void osc(struct scr *s, const uint8_t *str, size_t len) {
 	case 4:
 		osc_palette(s, p, n);
 		break;
+	case 22: {
+		int shape = pointer_parse(p, n);
+		if (shape >= 0)
+			s->pointer = shape;
+		break;
+	}
 	case 7:
 		if (s->hooks.cwd)
 			s->hooks.cwd(s->ctx, p, n);

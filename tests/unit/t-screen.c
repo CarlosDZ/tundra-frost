@@ -1,5 +1,6 @@
 #include "history.c"
 #include "layers.c"
+#include "pointer.c"
 #include "screen.c"
 #include "test.h"
 #include "vt.c"
@@ -291,6 +292,23 @@ static void test_osc(void) {
 	CHECK(s.palette[2] == COLOR_RGB(0, 0x80, 0xFF), "with rgb:");
 	feed("\x1b]104\x07");
 	CHECK(!s.palette_set[1] && !s.palette_set[2], "and resets them");
+
+	feed("\x1b]22;crosshair\x1b\\");
+	CHECK(s.pointer == 8 && !strcmp(pointer_name(s.pointer), "crosshair"),
+	      "OSC 22 asks for a pointer by its name in cursor-shape-v1");
+	feed("\x1b]22;=hand,zoom_in\x07");
+	CHECK(s.pointer == 33, "the first one known of a list, with _ for -");
+	feed("\x1b]22;nonsense\x07\x1b]22;?crosshair\x07");
+	CHECK(s.pointer == 33, "an unknown one or a question keeps it");
+	feed("\x1b]22;>move\x07");
+	CHECK(s.pointer == 13, "a push sets it");
+	feed("\x1b]22;<\x07");
+	CHECK(s.pointer == 0, "a pop gives the pointer back to frost");
+	feed("\x1b]22;not-allowed\x07\x1b]22;\x07");
+	CHECK(s.pointer == 0, "and so does an empty one");
+	feed("\x1b]22;text\x07\x1b"
+	     "c");
+	CHECK(s.pointer == 0, "and a reset");
 
 	start(10, 3);
 	feed("\x1b]133;A\x07$ ls");
