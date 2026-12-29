@@ -277,6 +277,26 @@ static void test_interface(void) {
 	      "each layer in one sequence");
 }
 
+static void test_edge(void) {
+	layers_reset(&ly);
+	CHECK(apc("frost layer 1 below; rect 0 0 4 2 radius 0.5 fill surface", 0,
+	          0) == 1 &&
+	          !ly.s[0].pixel,
+	      "a rectangle is smooth unless it says otherwise");
+	CHECK(apc("frost layer 1 below; rect 0 0 4 2 radius 0.5 fill surface "
+	          "edge pixel",
+	          0, 0) == 1 &&
+	          ly.n == 1 && ly.s[0].pixel,
+	      "edge pixel asks for one without smoothing");
+	CHECK(apc("frost layer 1 below; rect 0 0 4 2 edge smooth", 0, 0) == 1 &&
+	          ly.n == 1 && !ly.s[0].pixel,
+	      "edge smooth gives it back");
+	CHECK(apc("frost layer 2 below; rect 0 0 4 2 edge round", 0, 0) == 1 &&
+	          apc("frost layer 2 below; text 0 0 a edge pixel", 0, 0) == 1 &&
+	          ly.n == 1,
+	      "edge takes only smooth or pixel, and only in a rectangle");
+}
+
 int main(void) {
 	test_shapes();
 	test_wrong();
@@ -287,5 +307,6 @@ int main(void) {
 	test_draw();
 	test_scale();
 	test_interface();
+	test_edge();
 	return test_summary();
 }

@@ -212,6 +212,12 @@ static int ly_option(struct build *b, struct shape *s, const struct tok *t,
 		return ly_draw_option(b, s, t, &a, p, end);
 	if (rect && ly_is(t, "radius"))
 		return ly_number(&a, &s->radius) < 0 || s->radius < 0 ? -1 : 0;
+	if (rect && ly_is(t, "edge")) {
+		if (!ly_is(&a, "pixel") && !ly_is(&a, "smooth"))
+			return -1;
+		s->pixel = ly_is(&a, "pixel");
+		return 0;
+	}
 	if (rect && ly_is(t, "fill"))
 		return ly_color(b, &a, &s->fill, &s->fill_len);
 	if (rect && ly_is(t, "line")) {

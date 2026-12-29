@@ -25,7 +25,7 @@ struct shape {
 	uint32_t image;
 	int32_t at_x, at_y;
 	uint16_t scale;
-	uint8_t fade, pad;
+	uint8_t fade, pixel;
 };
 
 struct layer {

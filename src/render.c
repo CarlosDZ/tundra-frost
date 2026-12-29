@@ -363,14 +363,14 @@ static void layer_rect(struct render *r, struct tdraw_canvas *c,
 		return;
 	if (s->fill_len && in_pool(ly, s->fill, s->fill_len)) {
 		struct tdraw_pen p = {layer_color(r, ly->text + s->fill, s->fill_len),
-		                      0, 1};
+		                      0, !s->pixel};
 		tdraw_rect(c, (float)x0, (float)y0, (float)(x1 - x0), (float)(y1 - y0),
 		           rad, &p);
 	}
 	if (s->line_len && in_pool(ly, s->line, s->line_len)) {
 		float lw = (float)s->line_px, half = lw / 2.0f;
 		struct tdraw_pen p = {layer_color(r, ly->text + s->line, s->line_len),
-		                      lw, 1};
+		                      lw, !s->pixel};
 		tdraw_rect(c, (float)x0 + half, (float)y0 + half, (float)(x1 - x0) - lw,
 		           (float)(y1 - y0) - lw, rad > half ? rad - half : 0.0f, &p);
 	}

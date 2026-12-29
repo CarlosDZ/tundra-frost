@@ -197,6 +197,23 @@ static void test_cells(void) {
 	CHECK(pix(0, 0, 0, 0) == BLACK && pix(0, 0, 4, 8) == 0xff808080u &&
 	          pix(1, 1, 7, 15) == BLACK && pix(1, 1, 3, 8) == 0xff808080u,
 	      "with round corners and alpha, over two rows");
+	start("\x1b_frost layer 1 below; rect 0 0 2 2 radius 1 fill "
+	      "color1\x1b\\");
+	render_row(&r, cv, &v, 0);
+	int halves = 0;
+	for (int y = 0; y < 8; y++)
+		for (int x = 0; x < 8; x++)
+			halves += pix(0, 0, x, y) != BLACK && pix(0, 0, x, y) != RED;
+	start("\x1b_frost layer 1 below; rect 0 0 2 2 radius 1 fill color1 "
+	      "edge pixel\x1b\\");
+	render_row(&r, cv, &v, 0);
+	int steps = 0;
+	for (int y = 0; y < 8; y++)
+		for (int x = 0; x < 8; x++)
+			steps += pix(0, 0, x, y) != BLACK && pix(0, 0, x, y) != RED;
+	CHECK(halves > 0 && steps == 0 && pix(0, 0, 0, 0) == BLACK &&
+	          pix(0, 0, 7, 7) == RED,
+	      "edge pixel paints the corner in whole pixels, without half tones");
 
 	start("\x1b[4:2m ");
 	render_row(&r, cv, &v, 0);

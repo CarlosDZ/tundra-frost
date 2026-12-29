@@ -121,12 +121,13 @@ ESC _ frost clear ESC \
 
 | Shape | Arguments | Options |
 |-------|-----------|---------|
-| `rect` | x, y, width, height | `radius R`, `fill COLOUR`, `line COLOUR PIXELS` |
+| `rect` | x, y, width, height | `radius R`, `fill COLOUR`, `line COLOUR PIXELS`, `edge smooth\|pixel` |
 | `text` | x, y, text with `%XX` for spaces, `;` and `%` | `size S`, `color COLOUR`, `align left\|center\|right`, `valign top\|middle\|bottom` |
 | `draw` | image number, x, y, width, height | `anim NAME`, `scale S`, `at X Y`, `alpha A` |
 
 Positions and sizes are in cells from the anchor, with decimals; `radius` is
-in cell widths and `size` in cell heights. A colour is `#rrggbb`, `#rrggbbaa`,
+in cell widths and `size` in cell heights. `edge pixel` paints a rectangle
+without smoothing, its round corners in steps of whole pixels. A colour is `#rrggbb`, `#rrggbbaa`,
 `color0` to `color15`, or `background`, `surface`, `text`, `dim`, `border`,
 `focus`, `accent`, `alert`, `warn` and `ok`, with `frost.` keys first. The same
 number replaces a layer. Each screen holds up to 64 layers and 1024 shapes, and
